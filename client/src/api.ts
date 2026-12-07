@@ -1,25 +1,55 @@
 const DEV = import.meta.env.DEV;
 
+// In development Vite proxies /api-server to the local Express server. In
+// production the API is served from the same origin, so paths are used as-is.
 export const API_BASE = DEV ? '/api-server' : '';
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** True when a response is JSON rather than a stray HTML page. */
+function looksLikeJson(res: Response): boolean {
+  return (res.headers.get('content-type') || '').includes('application/json');
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
   });
+
   const text = await res.text();
-  let body: any = null;
+  let body: unknown = null;
   try {
     body = text ? JSON.parse(text) : null;
   } catch {
     body = text;
   }
+
   if (!res.ok) {
-    const msg = body && typeof body === 'object' && body.error ? body.error : `Request failed (${res.status})`;
-    throw new ApiError(msg);
+    const msg =
+      body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
+        ? body.error
+        : `Request failed (${res.status})`;
+    throw new ApiError(msg, res.status);
   }
+
+  // A single-page host answers unknown paths with index.html and a 200. Parsing
+  // that as JSON fails, and the raw HTML string used to land in component state
+  // and crash the app on render. Surface it as an error instead.
+  if (!looksLikeJson(res)) {
+    throw new ApiError(
+      `The API at ${API_BASE || '/'} returned ${res.headers.get('content-type') || 'a non-JSON response'} instead of data. ` +
+        'The server may not be deployed alongside this site.',
+      res.status,
+    );
+  }
+
   return body as T;
 }
 

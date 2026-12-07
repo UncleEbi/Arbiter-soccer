@@ -51,11 +51,15 @@ export default function App() {
         api.get<JournalStats>('/journal/stats'),
         api.get<{ opportunities: ValueOpportunity[] }>('/matches/value-bets'),
       ]);
-      setRows(pred.predictions);
-      setJournal(stats);
-      setEdges(vals.opportunities);
+      // Guard the shapes: a malformed or unexpected payload must degrade to an
+      // empty view rather than crashing on the first render.
+      setRows(Array.isArray(pred?.predictions) ? pred.predictions : []);
+      setJournal(stats && typeof stats === 'object' ? stats : null);
+      setEdges(Array.isArray(vals?.opportunities) ? vals.opportunities : []);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not reach the prediction API.');
+      setRows([]);
+      setEdges([]);
     } finally {
       setLoading(false);
     }

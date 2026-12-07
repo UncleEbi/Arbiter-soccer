@@ -1,0 +1,62 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build && cd client && npm install && npm run build",
+  "outputDirectory": "client/build",
+  "functions": {
+    "api/index.js": {
+      "memory": 1024,
+      "maxDuration": 30,
+      "includeFiles": "dist/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/matches/:path*",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/journal/:path*",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/bets/:path*",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/bets",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/backtest",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/ratings/:path*",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/calibration/:path*",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/digest/:path*",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/export/:path*",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/api/feed/:path*",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/health",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/((?!assets/|favicon\\.ico|manifest\\.json|robots\\.txt|logo192\\.png|logo512\\.png).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
