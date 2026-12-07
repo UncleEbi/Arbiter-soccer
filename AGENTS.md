@@ -41,7 +41,16 @@ Sports prediction app focused on consistent profitability through value identifi
   - Computes final bankroll, peak, max drawdown %, ROI %, and equity curve.
 - `src/index.ts`: Express + TypeScript API server exposing all endpoints.
 - `src/test.ts`: Complete automated verification test suite.
-- `client/`: React frontend with full interactive UI for predictions, odds editing, value bet scanning, 1-click bet placement, bankroll journal, backtest simulation, live feeds, Bayesian ratings, and calibration dashboard.
+- `client/`: React + **Vite** frontend (was Create React App; migrated because CRA could not
+  build here). Views in `client/src/views/`: Slate (fixtures + detail + bet recording), Matrix
+  (cross-sport comparison), Edges, Ratings, Calibration, Brief, Feeds. Shared primitives in
+  `client/src/ui.tsx`, API types in `client/src/types.ts`.
+  - Client dev/build: `npm run dev` / `npm run build` (Vite, outDir `client/build`).
+  - `client/preview.sh` starts the API on 5000 then Vite on `$PORT`, proxying `/api-server` → 5000.
+  - In dev the client calls `/api-server/...`; in production it calls same-origin paths served by
+    Express, which serves `client/build`.
+  - Journal/backtest views were intentionally deferred (see follow-up list); bet recording now
+    happens from Slate and Edges.
 - `dist/`: Compiled output from TypeScript.
 
 ## Verified commands
@@ -72,3 +81,7 @@ Sports prediction app focused on consistent profitability through value identifi
 - Prefer targeted edits over rewriting whole files.
 - Before claiming the API works, start the server and hit real endpoints; `npm test` validates all endpoints end-to-end.
 - The backend and frontend are synchronized: predictions provide both nested properties (`outcomeProbabilities`) and flat properties (`homeWinProbability`, `drawProbability`, `awayWinProbability`, `predictedWinner`) for seamless client compatibility.
+- The client has nine views: Slate, Matrix, Edges, Journal, Backtest, Ratings, Calibration, Brief, Feeds. Journal and Backtest read `GET /journal/stats`, `GET /bets`, `POST /backtest`.
+- Mutable state (journal, dynamic ratings, calibration) persists to `data/state.json` via `src/persistence.ts`. It is enabled only when `src/index.ts` runs as the main module, so tests stay deterministic. Set `ARBITER_PERSIST=off` or `ARBITER_STATE_FILE=<path>` to change that.
+- Odds entering via `POST /matches/:fixtureId/odds` or a feed sync pass `validateThreeWayOdds`; impossible books return 422 with `issues` instead of fabricating value.
+- Edge is computed against the de-vigged fair price, not raw `1/odds`. `ValueBet` exposes both `impliedProbability` and `fairProbability`.

@@ -8,3 +8,7 @@ client/node_modules
 *.log
 tmp
 .DS_Store
+data/
+client/build
+.freecode/
+.freecode-source-ready

@@ -8,6 +8,9 @@ import {
   predictPoissonDC,
   DEFAULT_TEAM_RATINGS,
   LiveStats,
+  predictBasketballNBA,
+  predictHockeyNHL,
+  predictTennis,
 } from './model';
 import {
   oddsToImpliedProb,
@@ -17,6 +20,8 @@ import {
   evaluateSingleBet,
 } from './valueBetting';
 import { BankrollJournal } from './journal';
+import { resolveBet } from './settlement';
+import { devigThreeWay, validateThreeWayOdds } from './market';
 import { runBacktest, SAMPLE_HISTORICAL_MATCHES } from './backtest';
 import { app } from './index';
 
@@ -142,8 +147,91 @@ async function runTests() {
   assert(stats.brierScore !== null && stats.brierScore >= 0, 'Brier score calibration should be computed');
   console.log(`  ✓ Journal stats: Bankroll=$${stats.currentBankroll}, ROI=${stats.roiPercent}%, WinRate=${stats.winRate}%, MaxDrawdown=$${stats.maxDrawdownAmount}, BrierScore=${stats.brierScore}`);
 
-  // Test 7: Backtest simulation engine
-  console.log('Test 7: Verifying Backtesting simulation engine...');
+  // Test 7: Settlement resolution across markets
+  console.log('Test 7: Verifying market-aware settlement...');
+  assert(resolveBet({ market: '1X2', outcome: 'Home Win', homeGoals: 2, awayGoals: 1 }) === 'won', 'Home Win should win on 2-1');
+  assert(resolveBet({ market: '1X2', outcome: 'Draw', homeGoals: 2, awayGoals: 1 }) === 'lost', 'Draw should lose on 2-1');
+  assert(resolveBet({ market: 'Totals', outcome: 'Over 2.5', homeGoals: 2, awayGoals: 1 }) === 'won', 'Over 2.5 wins on 3 goals');
+  assert(resolveBet({ market: 'Totals', outcome: 'Under 2.5', homeGoals: 2, awayGoals: 1 }) === 'lost', 'Under 2.5 loses on 3 goals');
+  assert(resolveBet({ market: 'Totals', outcome: 'Over 2.5', homeGoals: 1, awayGoals: 0 }) === 'lost', 'Over 2.5 loses on 1 goal');
+  assert(resolveBet({ market: 'Totals', outcome: 'Under 2.5', homeGoals: 1, awayGoals: 0 }) === 'won', 'Under 2.5 wins on 1 goal');
+  assert(resolveBet({ market: 'BTTS', outcome: 'BTTS Yes', homeGoals: 1, awayGoals: 1 }) === 'won', 'BTTS Yes wins when both score');
+  assert(resolveBet({ market: 'BTTS', outcome: 'BTTS No', homeGoals: 2, awayGoals: 0 }) === 'won', 'BTTS No wins on 2-0');
+  assert(resolveBet({ market: 'Totals', outcome: 'Over 3', homeGoals: 2, awayGoals: 1 }) === 'void', 'Whole-number line pushes to void');
+  assert(resolveBet({ market: '1X2', outcome: 'Mystery Market', homeGoals: 1, awayGoals: 0 }) === 'void', 'Unknown outcome must void, never lose');
+  console.log('  ✓ Settlement respects market, handles pushes, and voids unknowns');
+
+  // Test 8: Non-football models
+  console.log('Test 8: Verifying basketball, hockey and tennis models...');
+
+  // Basketball: moneyline must complement, totals must complement, spread sign agrees with favourite.
+  const bball = predictBasketballNBA('Boston Celtics', 'Los Angeles Lakers', 101, 100, 122, 110, 114, 112);
+  assert(Math.abs(bball.moneylineProbabilities.homeWin + bball.moneylineProbabilities.awayWin - 100) < 0.01, 'NBA moneylines must sum to 100');
+  assert(Math.abs(bball.totals.overProb + bball.totals.underProb - 100) < 0.01, 'NBA totals must sum to 100');
+  assert(bball.spreadPrediction.projectedSpread < 0, 'Home favourite should carry a negative projected spread');
+  assert(bball.spreadPrediction.favoredTeam === 'Boston Celtics', 'Stronger net rating must be favoured');
+  assert(bball.expectedPoints.home > 0 && bball.expectedPoints.away > 0, 'NBA expected points must be positive');
+  console.log(`  ✓ NBA: home ML=${bball.moneylineProbabilities.homeWin}%, spread=${bball.spreadPrediction.projectedSpread}, total=${bball.totals.line}`);
+
+  // Hockey: regulation probabilities sum to 100, OT winner takes the regulation draw share.
+  const hockey = predictHockeyNHL('Edmonton Oilers', 'Florida Panthers', 3.5, 2.7, 3.2, 2.5);
+  const regSum = hockey.regulation60m.homeWin + hockey.regulation60m.draw + hockey.regulation60m.awayWin;
+  assert(Math.abs(regSum - 100) < 0.01, `NHL regulation probabilities must sum to 100, got ${regSum}`);
+  assert(Math.abs(hockey.moneylineOverall.homeWin + hockey.moneylineOverall.awayWin - 100) < 0.01, 'NHL overall ML must sum to 100');
+  assert(hockey.moneylineOverall.homeWin > hockey.regulation60m.homeWin, 'Overall win prob must exceed regulation-only (OT included)');
+  assert(Math.abs(hockey.puckLine.homeCover15 + hockey.puckLine.awayCover15 - 100) < 0.01, 'Puck line must sum to 100');
+  console.log(`  ✓ NHL: reg home=${hockey.regulation60m.homeWin}%, overall home=${hockey.moneylineOverall.homeWin}%, puck line ok`);
+
+  // Tennis: match winner complements; set-betting lines sum to 100.
+  const tennis = predictTennis('Carlos Alcaraz', 'Daniil Medvedev', 0.87, 0.89, 'Hard');
+  assert(Math.abs(tennis.matchWinner.player1Prob + tennis.matchWinner.player2Prob - 100) < 0.01, 'Tennis match winner must sum to 100');
+  const setSum = tennis.setBetting.twoZero + tennis.setBetting.twoOne + tennis.setBetting.oneTwo + tennis.setBetting.zeroTwo;
+  assert(Math.abs(setSum - 100) < 0.05, `Tennis set betting must sum to 100, got ${setSum}`);
+  const p1Straight = tennis.setBetting.twoZero + tennis.setBetting.twoOne;
+  assert(Math.abs(p1Straight - tennis.matchWinner.player1Prob) < 1.5, 'P1 set-2 and set-3 combos should approximate the match win probability');
+  assert(tennis.totalGames.overProb > 0 && tennis.totalGames.overProb < 100, 'Tennis game totals must be a probability');
+  console.log(`  ✓ Tennis: match win=${tennis.matchWinner.player1Prob}%, set lines sum=${setSum.toFixed(2)}`);
+
+  // Test 9: Market maths — de-vig and odds sanity gates
+  console.log('Test 9: Verifying de-vig and odds sanity gates...');
+  {
+    const fair = devigThreeWay({ home: 1.95, draw: 3.6, away: 3.85 });
+    assert(fair !== null, 'De-vig should return a fair line for a valid book');
+    const sum = fair!.home + fair!.draw + fair!.away;
+    assert(Math.abs(sum - 100) < 1e-6, `De-vigged probabilities must sum to 100, got ${sum}`);
+    assert(fair!.overround > 1, 'A normal book must have overround above 1');
+    assert(fair!.home < (1 / 1.95) * 100, 'De-vig must lower each implied probability');
+
+    // Impossible books are rejected rather than accepted.
+    assert(validateThreeWayOdds({ home: 15, draw: 3.6, away: 3.85 }).length > 0, 'Missing decimal point must be rejected');
+    assert(validateThreeWayOdds({ home: 2.0, draw: 2.0, away: 2.0 }).length > 0, 'A 150% book must be rejected');
+    assert(validateThreeWayOdds({ home: 0.9, draw: 3.6, away: 3.85 }).length > 0, 'A price below 1.0 must be rejected');
+    assert(validateThreeWayOdds({ home: 1.95, draw: 3.6, away: 3.85 }).length === 0, 'A normal book must pass');
+
+    console.log(`  ✓ De-vig sums to 100% (margin ${(fair!.margin * 100).toFixed(1)}%), bad books rejected`);
+
+    // The scanner must compare against fair prices, not raw 1/odds. Set the model
+    // probability exactly equal to the de-vigged fair probability: the edge must be
+    // zero. Comparing against raw 1/odds instead would report a positive edge of
+    // roughly the bookmaker margin.
+    const book = { home: 1.95, draw: 3.6, away: 3.85 };
+    const fairBook = devigThreeWay(book)!;
+    const modelEdgeCases = identifyValueBets(
+      { homeWin: fairBook.home, draw: fairBook.draw, awayWin: fairBook.away },
+      book,
+      1000,
+    );
+    const home = modelEdgeCases!.valueBets.find((v) => v.outcome === 'Home Win')!;
+    assert(home.impliedProbability > home.fairProbability, 'Raw implied must exceed fair probability');
+    assert(Math.abs(home.edgePercent) < 0.11, `Edge against fair price should be ~0, got ${home.edgePercent}`);
+    assert(home.isValueBet === false, 'Matching the fair price must not be a value bet');
+    const rawEdge = fairBook.home - home.impliedProbability;
+    assert(rawEdge < -2, 'Raw-implied comparison would have shown a misleading negative edge');
+    console.log(`  ✓ Scanner uses fair price: edge ${home.edgePercent}% vs ${rawEdge.toFixed(1)}% on raw implied`);
+  }
+
+  // Test 10: Backtest simulation engine
+  console.log('Test 10: Verifying Backtesting simulation engine...');
   const backtestResult = runBacktest({
     strategy: 'half-kelly',
     initialBankroll: 1000,
@@ -155,7 +243,7 @@ async function runTests() {
   console.log(`  ✓ Backtest on ${backtestResult.totalMatchesAnalyzed} matches: Bets Placed=${backtestResult.betsPlaced}, WinRate=${backtestResult.winRate}%, NetProfit=$${backtestResult.netProfit}, MaxDD=${backtestResult.maxDrawdownPercent}%, Brier=${backtestResult.brierScore}`);
 
   // Test 8: End-to-End HTTP Endpoints
-  console.log('\nTest 8: Running live HTTP requests against local Express API server...');
+  console.log('\nTest 11: Running live HTTP requests against local Express API server...');
   const testPort = 3999;
   const server = app.listen(testPort);
 

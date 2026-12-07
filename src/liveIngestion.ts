@@ -4,6 +4,7 @@
 import axios from 'axios';
 import { MatchData } from './fixtures';
 import { SportType } from './model';
+import { validateThreeWayOdds } from './market';
 
 export interface FeedConfig {
   activeProvider: 'simulation' | 'football-data' | 'api-football' | 'thesportsdb';
@@ -81,6 +82,14 @@ export class LiveFeedManager {
    */
   public upsert(fixture: MatchData): boolean {
     const key = String(fixture.fixtureId);
+    // Strip impossible prices at ingest rather than letting them poison predictions.
+    if (fixture.odds) {
+      const issues = validateThreeWayOdds({ home: fixture.odds.home, draw: fixture.odds.draw, away: fixture.odds.away });
+      if (issues.length > 0) {
+        const { odds, ...rest } = fixture;
+        fixture = rest as MatchData;
+      }
+    }
     const isExisting = this.matchesRef.has(key);
     if (isExisting) {
       const prev = this.matchesRef.get(key)!;

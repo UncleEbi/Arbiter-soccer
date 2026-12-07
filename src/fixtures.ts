@@ -47,6 +47,13 @@ export interface MatchData {
   sportSpecificStats?: Record<string, any>;
 }
 
+// Kickoffs are anchored to when the module loads, not to a fixed calendar date.
+// A hardcoded schedule goes stale: every fixture eventually sits in the past while
+// still being labelled "scheduled". These offsets keep the shelf always upcoming.
+function upcomingKickoff(hoursFromNow: number): string {
+  return new Date(Date.now() + hoursFromNow * 3600_000).toISOString();
+}
+
 export const DEFAULT_SHELF_FIXTURES: MatchData[] = [
   // 1. England: Premier League (Soccer)
   {
@@ -55,7 +62,7 @@ export const DEFAULT_SHELF_FIXTURES: MatchData[] = [
     country: 'England',
     homeTeam: 'Manchester United',
     awayTeam: 'Liverpool',
-    kickoffDate: '2026-11-21T17:30:00Z',
+    kickoffDate: upcomingKickoff(26),
     league: 'Premier League',
     venue: 'Old Trafford, Manchester',
     round: 'Matchday 12',
@@ -106,7 +113,7 @@ export const DEFAULT_SHELF_FIXTURES: MatchData[] = [
     country: 'Spain',
     homeTeam: 'Real Madrid',
     awayTeam: 'Barcelona',
-    kickoffDate: '2026-11-22T20:00:00Z',
+    kickoffDate: upcomingKickoff(51),
     league: 'La Liga',
     venue: 'Santiago Bernabéu, Madrid',
     round: 'Matchday 11 (El Clásico)',
@@ -157,7 +164,7 @@ export const DEFAULT_SHELF_FIXTURES: MatchData[] = [
     country: 'Italy',
     homeTeam: 'Inter',
     awayTeam: 'Milan',
-    kickoffDate: '2026-11-23T19:45:00Z',
+    kickoffDate: upcomingKickoff(73),
     league: 'Serie A',
     venue: 'San Siro, Milan',
     round: 'Derby della Madonnina',
@@ -206,7 +213,7 @@ export const DEFAULT_SHELF_FIXTURES: MatchData[] = [
     country: 'Germany',
     homeTeam: 'Bayern Munich',
     awayTeam: 'Borussia Dortmund',
-    kickoffDate: '2026-11-23T17:30:00Z',
+    kickoffDate: upcomingKickoff(99),
     league: 'Bundesliga',
     venue: 'Allianz Arena, Munich',
     round: 'Matchday 11 (Der Klassiker)',
@@ -255,7 +262,7 @@ export const DEFAULT_SHELF_FIXTURES: MatchData[] = [
     country: 'USA',
     homeTeam: 'Inter Miami',
     awayTeam: 'LAFC',
-    kickoffDate: '2026-11-24T00:30:00Z',
+    kickoffDate: upcomingKickoff(120),
     league: 'Major League Soccer (MLS)',
     venue: 'Chase Stadium, Fort Lauderdale',
     round: 'MLS Cup Playoff',
@@ -304,7 +311,7 @@ export const DEFAULT_SHELF_FIXTURES: MatchData[] = [
     country: 'USA',
     homeTeam: 'Boston Celtics',
     awayTeam: 'Los Angeles Lakers',
-    kickoffDate: '2026-11-22T01:30:00Z',
+    kickoffDate: upcomingKickoff(140),
     league: 'NBA',
     venue: 'TD Garden, Boston',
     round: 'Regular Season',
@@ -353,7 +360,7 @@ export const DEFAULT_SHELF_FIXTURES: MatchData[] = [
     country: 'USA',
     homeTeam: 'Edmonton Oilers',
     awayTeam: 'Florida Panthers',
-    kickoffDate: '2026-11-22T03:00:00Z',
+    kickoffDate: upcomingKickoff(163),
     league: 'NHL',
     venue: 'Rogers Place, Edmonton',
     round: 'Stanley Cup Rematch',
@@ -400,7 +407,7 @@ export const DEFAULT_SHELF_FIXTURES: MatchData[] = [
     country: 'International',
     homeTeam: 'Carlos Alcaraz',
     awayTeam: 'Jannik Sinner',
-    kickoffDate: '2026-11-23T14:00:00Z',
+    kickoffDate: upcomingKickoff(188),
     league: 'ATP Masters 1000',
     venue: 'Centre Court, Indoor Hard',
     round: 'Final',

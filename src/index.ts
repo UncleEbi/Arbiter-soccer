@@ -34,6 +34,9 @@ import {
   DailyDigestReport,
 } from './exportAndDigest';
 import { LiveFeedManager, FeedStatus } from './liveIngestion';
+import { resolveBet } from './settlement';
+import { devigThreeWay, validateThreeWayOdds } from './market';
+import { Persistence, isPersistenceDisabled } from './persistence';
 
 const app = express();
 const PORT = parseInt(process.env.PORT ?? '5000', 10);
@@ -45,6 +48,29 @@ app.use(express.json());
 
 // In-memory bankroll journal instance
 const journal = new BankrollJournal(1000);
+
+// Durable state. Restore before serving so a restart keeps the track record.
+// Disabled when the module is imported (as the test suite does) so tests never
+// inherit state from a previous run and stay deterministic.
+const persistence = new Persistence(
+  Persistence.defaultPath(),
+  require.main === module && !isPersistenceDisabled(),
+);
+const restored = persistence.load();
+if (restored) {
+  if (restored.journal) journal.restore(restored.journal);
+  if (restored.ratings) dynamicRatingEngine.restore(restored.ratings);
+  if (restored.calibration) calibrationTracker.restore(restored.calibration);
+}
+
+/** Persist the mutable stores. Coalesced, so bursts cost one write. */
+function persistState(): void {
+  persistence.save({
+    journal: journal.snapshot(),
+    ratings: dynamicRatingEngine.snapshot(),
+    calibration: calibrationTracker.snapshot(),
+  });
+}
 
 export type { TeamLineupInfo, MatchStatsInfo, MatchData } from './fixtures';
 export { DEFAULT_SHELF_FIXTURES } from './fixtures';
@@ -304,10 +330,26 @@ app.post('/matches/:fixtureId/odds', (req: Request, res: Response) => {
     return res.status(400).json({ error: 'Invalid odds. home, draw, away greater than 1.0 required.' });
   }
 
-  match.odds = {
+  const parsed = {
     home: parseFloat(home),
     draw: parseFloat(draw),
     away: parseFloat(away),
+  };
+
+  // Data-quality gate. A price with a missing decimal point (15.0 for 1.50) or a
+  // transposed pair produces impossible books; letting them in fabricates "value"
+  // everywhere downstream, so reject at the door with a reason.
+  const issues = validateThreeWayOdds(parsed);
+  if (issues.length > 0) {
+    return res.status(422).json({
+      error: 'Rejected odds: failed sanity checks',
+      issues,
+      received: parsed,
+    });
+  }
+
+  match.odds = {
+    ...parsed,
     over25: over25 ? parseFloat(over25) : undefined,
     under25: under25 ? parseFloat(under25) : undefined,
     bttsYes: bttsYes ? parseFloat(bttsYes) : undefined,
@@ -316,7 +358,15 @@ app.post('/matches/:fixtureId/odds', (req: Request, res: Response) => {
     lastUpdated: new Date().toISOString(),
   };
 
-  res.json({ success: true, fixtureId: match.fixtureId, odds: match.odds });
+  const fair = devigThreeWay(parsed);
+  res.json({
+    success: true,
+    fixtureId: match.fixtureId,
+    odds: match.odds,
+    // Surface the margin-free line so callers can see the true market view.
+    fair,
+    overroundPercent: fair ? parseFloat(((fair.overround - 1) * 100).toFixed(2)) : null,
+  });
 });
 
 // Live stats update endpoint
@@ -367,11 +417,21 @@ app.post('/matches/:fixtureId/result', async (req: Request, res: Response) => {
 
   const pendingBets = journal.getBets({ fixtureId: match.fixtureId, status: 'pending' });
   const settledBets: BetRecord[] = [];
+  const settlementNotes: Array<{ id: string; outcome: string; market: string; status: string }> = [];
   for (const b of pendingBets) {
-    const won = b.outcome === actualOutcome;
-    const settled = journal.settleBet(b.id, won ? 'won' : 'lost', `${match.homeGoals}-${match.awayGoals}`);
+    // Settlement depends on the market: a totals or BTTS bet is not won or lost
+    // by 1X2 comparison. Unrecognised markets are voided, not silently lost.
+    const status = resolveBet({
+      market: b.market,
+      outcome: b.outcome,
+      homeGoals: match.homeGoals,
+      awayGoals: match.awayGoals,
+    });
+    const settled = journal.settleBet(b.id, status, `${match.homeGoals}-${match.awayGoals}`);
     settledBets.push(settled);
+    settlementNotes.push({ id: b.id, outcome: b.outcome, market: b.market, status });
   }
+  if (pendingBets.length > 0) persistState();
 
   const prediction = computeMatchPrediction(match);
 
@@ -405,6 +465,7 @@ app.post('/matches/:fixtureId/result', async (req: Request, res: Response) => {
     prediction,
     ratingUpdates,
     settledBetsCount: settledBets.length,
+    settlementNotes,
     bankrollAfter: journal.getBankroll(),
   });
 });
@@ -421,6 +482,7 @@ app.post('/bets', (req: Request, res: Response) => {
   try {
     const { fixtureId, match, market, outcome, modelProb, odds, stake } = req.body;
     const bet = journal.placeBet({ fixtureId, match, market, outcome, modelProb, odds, stake });
+    persistState();
     res.json({ success: true, bet, currentBankroll: journal.getBankroll() });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
@@ -430,6 +492,7 @@ app.post('/bets', (req: Request, res: Response) => {
 app.post('/bets/:id/settle', (req: Request, res: Response) => {
   try {
     const bet = journal.settleBet(req.params.id as string, req.body.status, req.body.actualScore);
+    persistState();
     res.json({ success: true, bet, currentBankroll: journal.getBankroll() });
   } catch (err: any) {
     res.status(400).json({ error: err.message });

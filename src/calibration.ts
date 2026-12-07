@@ -112,7 +112,18 @@ export class CalibrationTracker {
 
     const brierScore = parseFloat((sumSquaredError / N).toFixed(4));
     const logLoss = parseFloat((sumLogLoss / N).toFixed(4));
-    const brierSkillScore = parseFloat((1 - brierScore / 0.25).toFixed(3));
+
+    // Brier Skill Score is relative to a reference forecast, not a coin flip.
+    // Using a fixed 0.25 reference overstates skill whenever the event base rate
+    // is far from 50%. The reference here is the climatology forecast: always
+    // predict the observed base rate.
+    const baseRate = dataset.reduce((n, r) => n + (r.actualOutcome ? 1 : 0), 0) / N;
+    const climatologyBrier =
+      (dataset.reduce((n, r) => n + Math.pow(baseRate - (r.actualOutcome ? 1 : 0), 2), 0) || 1) / N;
+    const brierSkillScore =
+      climatologyBrier > 0
+        ? parseFloat((1 - brierScore / climatologyBrier).toFixed(3))
+        : 0;
 
     // 2. Build 10 Decile Bins
     let totalWeightedGap = 0;
@@ -195,6 +206,20 @@ export class CalibrationTracker {
       bins,
       bySport,
     };
+  }
+
+  /**
+   * Restore previously recorded predictions, replacing the seeded demonstration
+   * sample so persisted real results are not diluted by synthetic ones.
+   */
+  public restore(data: unknown): void {
+    if (!Array.isArray(data)) return;
+    const valid = data.filter((r): r is CalibrationRecord => !!r && typeof r.id === 'string' && typeof r.predictedProb === 'number');
+    if (valid.length > 0) this.records = valid;
+  }
+
+  public snapshot(): CalibrationRecord[] {
+    return this.records;
   }
 
   public getRecentRecords(limit: number = 30): CalibrationRecord[] {

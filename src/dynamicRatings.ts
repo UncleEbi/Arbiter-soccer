@@ -123,6 +123,22 @@ export class DynamicRatingEngine {
     return newRating;
   }
 
+  /** Serialisable snapshot of every team's learned ratings. */
+  public snapshot(): DynamicTeamRating[] {
+    return Array.from(this.ratings.values());
+  }
+
+  /** Restore learned ratings, keeping any seeded defaults that are absent from the snapshot. */
+  public restore(data: unknown): void {
+    if (!Array.isArray(data)) return;
+    for (const item of data) {
+      const t = item as DynamicTeamRating;
+      if (t && typeof t.normalizedName === 'string') {
+        this.ratings.set(t.normalizedName, t);
+      }
+    }
+  }
+
   public getAllTeams(sport?: SportType): DynamicTeamRating[] {
     const all = Array.from(this.ratings.values());
     if (sport && (sport as any) !== 'all') {

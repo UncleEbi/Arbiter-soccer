@@ -141,6 +141,31 @@ export class BankrollJournal {
     return bet;
   }
 
+  /** Serialisable snapshot for persistence. */
+  public snapshot(): { initialBankroll: number; currentBankroll: number; nextId: number; bets: BetRecord[] } {
+    return {
+      initialBankroll: this.initialBankroll,
+      currentBankroll: this.currentBankroll,
+      nextId: this.nextId,
+      bets: Array.from(this.bets.values()),
+    };
+  }
+
+  /** Restore from a snapshot. Ignores malformed input rather than throwing. */
+  public restore(data: unknown): void {
+    if (!data || typeof data !== 'object') return;
+    const d = data as { initialBankroll?: number; currentBankroll?: number; nextId?: number; bets?: BetRecord[] };
+    if (typeof d.initialBankroll === 'number') this.initialBankroll = d.initialBankroll;
+    if (typeof d.currentBankroll === 'number') this.currentBankroll = d.currentBankroll;
+    if (typeof d.nextId === 'number') this.nextId = d.nextId;
+    if (Array.isArray(d.bets)) {
+      this.bets.clear();
+      for (const b of d.bets) {
+        if (b && typeof b.id === 'string') this.bets.set(b.id, b);
+      }
+    }
+  }
+
   public getBets(filter?: { status?: string; fixtureId?: number }): BetRecord[] {
     const all = Array.from(this.bets.values());
     return all.filter((b) => {
