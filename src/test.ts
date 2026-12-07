@@ -2,6 +2,8 @@
 
 import assert from 'assert';
 import http from 'http';
+import fs from 'fs';
+import path from 'path';
 import {
   poissonPMF,
   dcAdjustment,
@@ -401,6 +403,48 @@ async function runTests() {
     const exportJsonRes = await fetchJson('/export/json');
     assert(exportJsonRes.status === 200 && exportJsonRes.data.totalMatches > 0, 'GET /export/json failed');
     console.log(`  ✓ GET /export/json returned ${exportJsonRes.data.totalMatches} matches`);
+
+    // Static serving. Only meaningful when a production build is present, which is
+    // how the app is served in practice.
+    if (fs.existsSync(path.join(__dirname, '../client/build/index.html'))) {
+      const grab = (p: string): Promise<{ status: number; type: string; body: string }> =>
+        new Promise((resolve, reject) => {
+          http.get(`http://localhost:${testPort}${p}`, (res) => {
+            let body = '';
+            res.on('data', (c) => (body += c));
+            res.on('end', () =>
+              resolve({ status: res.statusCode || 0, type: String(res.headers['content-type'] || ''), body }),
+            );
+          }).on('error', reject);
+        });
+
+      // Real assets must be served with their own content type, not the SPA shell.
+      for (const [p, expected] of [
+        ['/robots.txt', 'text/plain'],
+        ['/manifest.json', 'application/json'],
+        ['/logo192.png', 'image/png'],
+      ] as const) {
+        const r = await grab(p);
+        assert(r.status === 200, `GET ${p} should be served from the build`);
+        assert(r.type.startsWith(expected), `GET ${p} should be ${expected}, got ${r.type}`);
+      }
+      const manifest = JSON.parse((await grab('/manifest.json')).body);
+      assert(manifest.name.includes('Arbiter'), 'Manifest should describe Arbiter, not the CRA sample');
+
+      // A missing file must 404 rather than returning HTML with a 200, which
+      // silently breaks icons, manifests and anything else fetched by URL.
+      const missing = await grab('/definitely-not-a-real-asset.png');
+      assert(missing.status === 404, `Missing asset should 404, got ${missing.status}`);
+      assert(!missing.type.includes('html'), 'Missing asset must not be answered with HTML');
+
+      // Client-side routes must still fall through to the shell.
+      const deep = await grab('/some/client/route');
+      assert(deep.status === 200 && deep.type.includes('html'), 'Deep link should serve the SPA shell');
+
+      console.log('  ✓ Static assets typed correctly, missing files 404, deep links serve the shell');
+    } else {
+      console.log('  – Skipping static serving checks (no client/build present)');
+    }
   } finally {
     server.close();
   }

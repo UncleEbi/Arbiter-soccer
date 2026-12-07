@@ -1,0 +1,8 @@
+# Arbiter — sports signal desk
+User-agent: *
+Disallow: /bets
+Disallow: /journal
+Disallow: /backtest
+Disallow: /calibration
+Disallow: /export
+Allow: /

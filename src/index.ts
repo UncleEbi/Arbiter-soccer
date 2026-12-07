@@ -616,9 +616,20 @@ if (fs.existsSync(clientBuildPath)) {
     ) {
       return next();
     }
+
+    // A missing file must not fall through to the SPA shell. Without this,
+    // /logo.png or /manifest.json returned index.html with HTTP 200, so browsers
+    // and crawlers silently received HTML where they expected an image or JSON.
+    if (path.extname(req.path) !== '') {
+      return res.status(404).type('text/plain').send(`Not found: ${req.path}`);
+    }
+
     const indexPath = path.join(clientBuildPath, 'index.html');
     if (fs.existsSync(indexPath)) {
-      return res.sendFile(indexPath);
+      // Read and send rather than res.sendFile: sendFile resolves realpath and
+      // rejects paths outside its root, which 404s every deep link when the app
+      // runs from a bind-mounted or symlinked directory.
+      return res.type('html').send(fs.readFileSync(indexPath, 'utf8'));
     }
     next();
   });
