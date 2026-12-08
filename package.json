@@ -9,7 +9,15 @@
     "build": "tsc -p tsconfig.json && echo 'backend-built'",
     "start": "node dist/index.js"
   },
-  "keywords": ["football", "soccer", "prediction", "poisson", "dixon-coles", "kelly", "value-betting"],
+  "keywords": [
+    "football",
+    "soccer",
+    "prediction",
+    "poisson",
+    "dixon-coles",
+    "kelly",
+    "value-betting"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {
@@ -22,5 +30,8 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.5",
     "typescript": "^5.5.0"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }
