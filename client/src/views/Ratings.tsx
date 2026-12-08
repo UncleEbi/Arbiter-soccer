@@ -17,9 +17,17 @@ export default function Ratings() {
   useEffect(() => {
     setLoading(true);
     api
-      .get<{ teams: RatingItem[] }>(`/ratings/teams${sport === 'all' ? '' : `?sport=${sport}`}`)
-      .then((d) => { setTeams(d.teams); setError(null); })
-      .catch((e) => setError(e.message))
+      .get<{ total: number; ratings: RatingItem[] }>(`/ratings/teams${sport === 'all' ? '' : `?sport=${sport}`}`)
+      .then((d) => {
+        // The endpoint returns { total, ratings }. Guard the shape so an
+        // unexpected payload degrades to an empty table instead of crashing.
+        setTeams(Array.isArray(d?.ratings) ? d.ratings : []);
+        setError(null);
+      })
+      .catch((e) => {
+        setTeams([]);
+        setError(e instanceof Error ? e.message : 'Could not load team ratings.');
+      })
       .finally(() => setLoading(false));
   }, [sport]);
 
@@ -117,15 +125,15 @@ export default function Ratings() {
 
                 <div className="card-title" style={{ marginBottom: 6 }}>Attack rating history</div>
                 <Sparkline
-                  values={selected.history.map((h) => h.attackRating)}
+                  values={(selected.history ?? []).map((h) => h.attackRating)}
                   baseline={1}
                   width={280}
                   height={60}
                 />
 
                 <div style={{ marginTop: 10 }}>
-                  {selected.history.length === 0 && <p className="small faint">No result history recorded yet. Record a match result to start the trend.</p>}
-                  {[...selected.history].reverse().slice(0, 6).map((h, i) => (
+                  {(selected.history ?? []).length === 0 && <p className="small faint">No result history recorded yet. Record a match result to start the trend.</p>}
+                  {[...(selected.history ?? [])].reverse().slice(0, 6).map((h, i) => (
                     <div className="kv" key={i}>
                       <span>
                         <span className="muted">{h.venue === 'home' ? 'vs' : 'at'} {h.opponent}</span>

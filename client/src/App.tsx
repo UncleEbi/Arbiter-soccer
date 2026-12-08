@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import type { JournalStats, PredictionRow, ValueOpportunity } from './types';
 import { money, pct, relativeKickoff } from './ui';
+import ErrorBoundary from './ErrorBoundary';
 import Slate from './views/Slate';
 import Matrix from './views/Matrix';
 import Edges from './views/Edges';
@@ -129,6 +130,7 @@ export default function App() {
         </nav>
 
         <main className="main">
+          <ErrorBoundary resetKey={view}>
           {error && (
             <div className="notice err" style={{ marginBottom: 16 }}>
               {error} The dashboard reads live predictions from the local API — start the server and refresh.
@@ -144,6 +146,7 @@ export default function App() {
           {view === 'calibration' && <Calibration />}
           {view === 'brief' && <Brief />}
           {view === 'feeds' && <Feeds onSynced={refresh} />}
+          </ErrorBoundary>
         </main>
 
         <aside className="aside">
