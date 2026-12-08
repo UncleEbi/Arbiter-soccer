@@ -1,25 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run build && cd client && npm install --no-audit --no-fund && npm run build",
-  "outputDirectory": "client/build",
-  "rewrites": [
-    { "source": "/matches/(.*)", "destination": "/api" },
-    { "source": "/matches", "destination": "/api" },
-    { "source": "/journal/(.*)", "destination": "/api" },
-    { "source": "/journal", "destination": "/api" },
-    { "source": "/bets/(.*)", "destination": "/api" },
-    { "source": "/bets", "destination": "/api" },
-    { "source": "/backtest", "destination": "/api" },
-    { "source": "/ratings/(.*)", "destination": "/api" },
-    { "source": "/ratings", "destination": "/api" },
-    { "source": "/calibration/(.*)", "destination": "/api" },
-    { "source": "/calibration", "destination": "/api" },
-    { "source": "/digest/(.*)", "destination": "/api" },
-    { "source": "/digest", "destination": "/api" },
-    { "source": "/export/(.*)", "destination": "/api" },
-    { "source": "/export", "destination": "/api" },
-    { "source": "/api/feed/(.*)", "destination": "/api" },
-    { "source": "/api/feed", "destination": "/api" },
-    { "source": "/health", "destination": "/api" }
-  ]
+  "framework": null,
+  "buildCommand": "npm run build && npm --prefix client install --no-audit --no-fund && npm --prefix client run build",
+  "outputDirectory": "client/build"
 }

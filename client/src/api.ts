@@ -1,8 +1,8 @@
 const DEV = import.meta.env.DEV;
 
-// In development Vite proxies /api-server to the local Express server. In
-// production the API is served from the same origin, so paths are used as-is.
-export const API_BASE = DEV ? '/api-server' : '';
+// Development proxies /api-server to the local Express server. In production the
+// API is a serverless catch-all at /api/*, so both modes reach the same routes.
+export const API_BASE = DEV ? '/api-server' : '/api';
 
 export class ApiError extends Error {
   readonly status: number;
