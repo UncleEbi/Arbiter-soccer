@@ -6,7 +6,7 @@ import {
   TeamRatings,
   DEFAULT_TEAM_RATINGS,
   BASELINE_RATING,
-  normalizeTeamName,
+  canonicalTeamName,
 } from './model';
 
 export interface RatingHistoryPoint {
@@ -114,7 +114,7 @@ export class DynamicRatingEngine {
   }
 
   public getTeam(name: string): DynamicTeamRating {
-    const norm = normalizeTeamName(name);
+    const norm = canonicalTeamName(name);
     const existing = this.ratings.get(norm);
     if (existing) return existing;
 

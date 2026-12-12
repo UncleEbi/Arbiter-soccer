@@ -11,6 +11,7 @@ import Ratings from './views/Ratings';
 import Brief from './views/Brief';
 import Feeds from './views/Feeds';
 import Journal from './views/Journal';
+import History from './views/History';
 import Backtest from './views/Backtest';
 
 export type ViewKey =
@@ -18,6 +19,7 @@ export type ViewKey =
   | 'matrix'
   | 'edges'
   | 'journal'
+  | 'history'
   | 'backtest'
   | 'ratings'
   | 'calibration'
@@ -29,6 +31,7 @@ const NAV: Array<{ key: ViewKey; label: string; glyph: string }> = [
   { key: 'matrix', label: 'Matrix', glyph: '▥' },
   { key: 'edges', label: 'Edges', glyph: '◈' },
   { key: 'journal', label: 'Journal', glyph: '▦' },
+  { key: 'history', label: 'History', glyph: '◷' },
   { key: 'backtest', label: 'Backtest', glyph: '◺' },
   { key: 'ratings', label: 'Ratings', glyph: '⌁' },
   { key: 'calibration', label: 'Calibration', glyph: '◑' },
@@ -141,6 +144,7 @@ export default function App() {
           {view === 'matrix' && <Matrix rows={rows} loading={loading} />}
           {view === 'edges' && <Edges opportunities={edges} rows={rows} loading={loading} journal={journal} onChanged={refresh} />}
           {view === 'journal' && <Journal onChanged={refresh} />}
+          {view === 'history' && <History />}
           {view === 'backtest' && <Backtest />}
           {view === 'ratings' && <Ratings />}
           {view === 'calibration' && <Calibration />}

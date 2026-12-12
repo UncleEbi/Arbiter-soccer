@@ -187,17 +187,82 @@ export const DEFAULT_TEAM_RATINGS: Record<string, TeamRatings> = {
   'ulsan hd': { homeAttack: 1.28, awayAttack: 1.10, homeDefence: 0.85, awayDefence: 0.98, homeAdvantage: 1.16, matchesAnalyzed: 38 },
   'jeonbuk motors': { homeAttack: 1.24, awayAttack: 1.06, homeDefence: 0.95, awayDefence: 1.08, homeAdvantage: 1.15, matchesAnalyzed: 38 },
 
-  // Italy: Serie B
-  'palermo': { homeAttack: 1.25, awayAttack: 1.08, homeDefence: 0.90, awayDefence: 1.02, homeAdvantage: 1.16, matchesAnalyzed: 26 },
-  'sampdoria': { homeAttack: 1.20, awayAttack: 1.05, homeDefence: 0.92, awayDefence: 1.05, homeAdvantage: 1.14, matchesAnalyzed: 26 },
+  // Italy: Serie B. The best side here (1.22 attack) only draws level with the
+  // weakest Serie A attack above (1.22), and every defence is 0.92 or worse,
+  // where Serie A's run from 0.55 to 0.95.
+  'palermo': { homeAttack: 1.22, awayAttack: 1.04, homeDefence: 0.92, awayDefence: 1.04, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'monza': { homeAttack: 1.21, awayAttack: 1.03, homeDefence: 0.93, awayDefence: 1.05, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'catanzaro': { homeAttack: 1.20, awayAttack: 1.02, homeDefence: 0.94, awayDefence: 1.06, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'venezia': { homeAttack: 1.19, awayAttack: 1.01, homeDefence: 0.95, awayDefence: 1.07, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'sampdoria': { homeAttack: 1.18, awayAttack: 1.00, homeDefence: 0.95, awayDefence: 1.07, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'spezia': { homeAttack: 1.18, awayAttack: 1.00, homeDefence: 0.96, awayDefence: 1.08, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'empoli': { homeAttack: 1.17, awayAttack: 0.99, homeDefence: 0.96, awayDefence: 1.08, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'cesena': { homeAttack: 1.16, awayAttack: 0.98, homeDefence: 0.98, awayDefence: 1.10, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'frosinone': { homeAttack: 1.15, awayAttack: 0.97, homeDefence: 0.99, awayDefence: 1.11, homeAdvantage: 1.14, matchesAnalyzed: 26 },
+  'avellino': { homeAttack: 1.15, awayAttack: 0.97, homeDefence: 0.97, awayDefence: 1.09, homeAdvantage: 1.17, matchesAnalyzed: 26 },
+  'juve stabia': { homeAttack: 1.14, awayAttack: 0.96, homeDefence: 0.99, awayDefence: 1.11, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'bari': { homeAttack: 1.14, awayAttack: 0.96, homeDefence: 0.98, awayDefence: 1.10, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'modena': { homeAttack: 1.13, awayAttack: 0.95, homeDefence: 1.00, awayDefence: 1.12, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'brescia': { homeAttack: 1.12, awayAttack: 0.94, homeDefence: 1.01, awayDefence: 1.13, homeAdvantage: 1.14, matchesAnalyzed: 26 },
+  'reggiana': { homeAttack: 1.12, awayAttack: 0.94, homeDefence: 1.00, awayDefence: 1.12, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'mantova': { homeAttack: 1.12, awayAttack: 0.94, homeDefence: 1.02, awayDefence: 1.14, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'pescara': { homeAttack: 1.12, awayAttack: 0.95, homeDefence: 1.01, awayDefence: 1.13, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'padova': { homeAttack: 1.11, awayAttack: 0.93, homeDefence: 1.03, awayDefence: 1.15, homeAdvantage: 1.14, matchesAnalyzed: 26 },
+  'carrarese': { homeAttack: 1.11, awayAttack: 0.93, homeDefence: 1.03, awayDefence: 1.15, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'sudtirol': { homeAttack: 1.10, awayAttack: 0.92, homeDefence: 1.02, awayDefence: 1.14, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'virtus entella': { homeAttack: 1.10, awayAttack: 0.92, homeDefence: 1.04, awayDefence: 1.16, homeAdvantage: 1.14, matchesAnalyzed: 26 },
 
-  // Germany: 2. Bundesliga
-  'hamburger sv': { homeAttack: 1.32, awayAttack: 1.12, homeDefence: 0.92, awayDefence: 1.05, homeAdvantage: 1.18, matchesAnalyzed: 26 },
-  'hertha bsc': { homeAttack: 1.22, awayAttack: 1.05, homeDefence: 0.98, awayDefence: 1.10, homeAdvantage: 1.14, matchesAnalyzed: 26 },
+  // Germany: 2. Bundesliga. Overlaps the weaker end of the Bundesliga above,
+  // whose last side is 1.20 attack / 1.02 defence, but never reaches its top.
+  'hamburger sv': { homeAttack: 1.28, awayAttack: 1.08, homeDefence: 0.95, awayDefence: 1.07, homeAdvantage: 1.18, matchesAnalyzed: 26 },
+  'schalke 04': { homeAttack: 1.26, awayAttack: 1.08, homeDefence: 0.96, awayDefence: 1.08, homeAdvantage: 1.18, matchesAnalyzed: 26 },
+  'magdeburg': { homeAttack: 1.24, awayAttack: 1.06, homeDefence: 0.97, awayDefence: 1.09, homeAdvantage: 1.17, matchesAnalyzed: 26 },
+  'hannover 96': { homeAttack: 1.23, awayAttack: 1.05, homeDefence: 0.96, awayDefence: 1.08, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'fortuna dusseldorf': { homeAttack: 1.23, awayAttack: 1.05, homeDefence: 0.96, awayDefence: 1.08, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'paderborn': { homeAttack: 1.22, awayAttack: 1.04, homeDefence: 0.96, awayDefence: 1.08, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'kaiserslautern': { homeAttack: 1.22, awayAttack: 1.04, homeDefence: 0.97, awayDefence: 1.09, homeAdvantage: 1.17, matchesAnalyzed: 26 },
+  'koln': { homeAttack: 1.22, awayAttack: 1.04, homeDefence: 0.97, awayDefence: 1.09, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'karlsruher sc': { homeAttack: 1.21, awayAttack: 1.03, homeDefence: 0.98, awayDefence: 1.10, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'nurnberg': { homeAttack: 1.21, awayAttack: 1.03, homeDefence: 0.98, awayDefence: 1.10, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'hertha bsc': { homeAttack: 1.20, awayAttack: 1.03, homeDefence: 1.00, awayDefence: 1.12, homeAdvantage: 1.14, matchesAnalyzed: 26 },
+  'holstein kiel': { homeAttack: 1.20, awayAttack: 1.02, homeDefence: 0.97, awayDefence: 1.09, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'elversberg': { homeAttack: 1.19, awayAttack: 1.01, homeDefence: 1.00, awayDefence: 1.12, homeAdvantage: 1.14, matchesAnalyzed: 26 },
+  'darmstadt 98': { homeAttack: 1.19, awayAttack: 1.01, homeDefence: 1.00, awayDefence: 1.12, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'vfl bochum': { homeAttack: 1.18, awayAttack: 1.00, homeDefence: 0.99, awayDefence: 1.11, homeAdvantage: 1.15, matchesAnalyzed: 26 },
+  'greuther furth': { homeAttack: 1.17, awayAttack: 0.99, homeDefence: 1.00, awayDefence: 1.12, homeAdvantage: 1.14, matchesAnalyzed: 26 },
+  'dynamo dresden': { homeAttack: 1.17, awayAttack: 0.99, homeDefence: 1.00, awayDefence: 1.12, homeAdvantage: 1.18, matchesAnalyzed: 26 },
+  'arminia bielefeld': { homeAttack: 1.16, awayAttack: 0.98, homeDefence: 1.01, awayDefence: 1.13, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'preussen munster': { homeAttack: 1.15, awayAttack: 0.97, homeDefence: 1.02, awayDefence: 1.14, homeAdvantage: 1.15, matchesAnalyzed: 26 },
 
   // Asia: AFC Champions League Elite
   'al-ain': { homeAttack: 1.30, awayAttack: 1.12, homeDefence: 0.88, awayDefence: 1.00, homeAdvantage: 1.16, matchesAnalyzed: 12 },
   'yokohama f. marinos': { homeAttack: 1.28, awayAttack: 1.12, homeDefence: 0.92, awayDefence: 1.04, homeAdvantage: 1.14, matchesAnalyzed: 12 },
+};
+
+/**
+ * Alternate spellings that feeds use for a club that is already listed above.
+ * Each entry points at an existing key, so a club is never rated twice. Keys
+ * must be written in normalised form (lowercase, no accents).
+ */
+const RATING_ALIASES: Record<string, string> = {
+  '1. fc nurnberg': 'nurnberg',
+  '1. fc koln': 'koln',
+  'sc preussen munster': 'preussen munster',
+  'spvgg greuther furth': 'greuther furth',
+  'hsv': 'hamburger sv',
+  'inter milan': 'inter',
+  'ac milan': 'milan',
+  'as roma': 'roma',
+  'ssc napoli': 'napoli',
+  'man city': 'manchester city',
+  'man united': 'manchester united',
+  'man utd': 'manchester united',
+  'bayern': 'bayern munich',
+  'dortmund': 'borussia dortmund',
+  'leverkusen': 'bayer leverkusen',
+  'leipzig': 'rb leipzig',
+  'psg': 'paris saint-germain',
+  'atletico': 'atletico madrid',
 };
 
 export const BASELINE_RATING: TeamRatings = {
@@ -236,19 +301,52 @@ export function dcAdjustment(
 }
 
 export function normalizeTeamName(name: string): string {
-  return name.toLowerCase().trim();
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/ß/g, 'ss')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Second pass for German and Nordic spellings that write an umlaut as a digraph:
+ * 'koeln' -> 'koln', 'duesseldorf' -> 'dusseldorf'. Only used when the direct
+ * lookup misses, so plain names are never rewritten.
+ */
+function foldUmlautDigraphs(key: string): string {
+  return key.replace(/ue/g, 'u').replace(/oe/g, 'o').replace(/ae/g, 'a');
+}
+
+/**
+ * Resolves any spelling of a club to the single key used in
+ * DEFAULT_TEAM_RATINGS. Unknown names come back normalised but unchanged, so
+ * callers can still use the result as a stable map key.
+ */
+export function canonicalTeamName(name: string): string {
+  const normalized = normalizeTeamName(name);
+  if (DEFAULT_TEAM_RATINGS[normalized]) return normalized;
+  const folded = foldUmlautDigraphs(normalized);
+  if (DEFAULT_TEAM_RATINGS[folded]) return folded;
+  return RATING_ALIASES[normalized] ?? RATING_ALIASES[folded] ?? normalized;
+}
+
+function findDefaultRating(normalized: string): TeamRatings | undefined {
+  return DEFAULT_TEAM_RATINGS[canonicalTeamName(normalized)];
 }
 
 export function getTeamRatings(
   name: string,
   trainedRatings?: Map<string, TeamRatings>
 ): TeamRatings {
-  const normalized = normalizeTeamName(name);
+  const normalized = canonicalTeamName(name);
   if (trainedRatings && trainedRatings.has(normalized)) {
     return trainedRatings.get(normalized)!;
   }
-  if (DEFAULT_TEAM_RATINGS[normalized]) {
-    return DEFAULT_TEAM_RATINGS[normalized];
+  const found = findDefaultRating(normalized);
+  if (found) {
+    return found;
   }
   return BASELINE_RATING;
 }
