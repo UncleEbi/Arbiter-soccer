@@ -162,6 +162,42 @@ export const DEFAULT_TEAM_RATINGS: Record<string, TeamRatings> = {
   // Brazil: Brasileirão
   'flamengo': { homeAttack: 1.40, awayAttack: 1.22, homeDefence: 0.75, awayDefence: 0.88, homeAdvantage: 1.18, matchesAnalyzed: 38 },
   'palmeiras': { homeAttack: 1.38, awayAttack: 1.25, homeDefence: 0.70, awayDefence: 0.82, homeAdvantage: 1.16, matchesAnalyzed: 38 },
+
+  // Italy: Serie A (title and European chasers)
+  'atalanta': { homeAttack: 1.42, awayAttack: 1.26, homeDefence: 0.80, awayDefence: 0.92, homeAdvantage: 1.14, matchesAnalyzed: 38 },
+  'lazio': { homeAttack: 1.30, awayAttack: 1.12, homeDefence: 0.80, awayDefence: 0.92, homeAdvantage: 1.15, matchesAnalyzed: 38 },
+  'fiorentina': { homeAttack: 1.28, awayAttack: 1.10, homeDefence: 0.88, awayDefence: 1.00, homeAdvantage: 1.13, matchesAnalyzed: 38 },
+  'bologna': { homeAttack: 1.22, awayAttack: 1.05, homeDefence: 0.82, awayDefence: 0.94, homeAdvantage: 1.14, matchesAnalyzed: 38 },
+
+  // Germany: Bundesliga
+  'stuttgart': { homeAttack: 1.40, awayAttack: 1.20, homeDefence: 0.92, awayDefence: 1.05, homeAdvantage: 1.15, matchesAnalyzed: 34 },
+  'eintracht frankfurt': { homeAttack: 1.42, awayAttack: 1.24, homeDefence: 0.95, awayDefence: 1.08, homeAdvantage: 1.14, matchesAnalyzed: 34 },
+  'wolfsburg': { homeAttack: 1.20, awayAttack: 1.02, homeDefence: 1.02, awayDefence: 1.15, homeAdvantage: 1.13, matchesAnalyzed: 34 },
+
+  // Australia: A-League Men
+  'melbourne city': { homeAttack: 1.35, awayAttack: 1.15, homeDefence: 0.95, awayDefence: 1.08, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'sydney fc': { homeAttack: 1.28, awayAttack: 1.10, homeDefence: 0.98, awayDefence: 1.10, homeAdvantage: 1.14, matchesAnalyzed: 26 },
+  'melbourne victory': { homeAttack: 1.24, awayAttack: 1.05, homeDefence: 1.00, awayDefence: 1.12, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'central coast mariners': { homeAttack: 1.22, awayAttack: 1.08, homeDefence: 1.05, awayDefence: 1.16, homeAdvantage: 1.13, matchesAnalyzed: 26 },
+
+  // Asia: J1 League / K League 1
+  'urawa red diamonds': { homeAttack: 1.20, awayAttack: 1.02, homeDefence: 0.88, awayDefence: 1.00, homeAdvantage: 1.15, matchesAnalyzed: 34 },
+  'kawasaki frontale': { homeAttack: 1.32, awayAttack: 1.15, homeDefence: 0.90, awayDefence: 1.02, homeAdvantage: 1.14, matchesAnalyzed: 34 },
+  'vissel kobe': { homeAttack: 1.30, awayAttack: 1.14, homeDefence: 0.84, awayDefence: 0.96, homeAdvantage: 1.14, matchesAnalyzed: 34 },
+  'ulsan hd': { homeAttack: 1.28, awayAttack: 1.10, homeDefence: 0.85, awayDefence: 0.98, homeAdvantage: 1.16, matchesAnalyzed: 38 },
+  'jeonbuk motors': { homeAttack: 1.24, awayAttack: 1.06, homeDefence: 0.95, awayDefence: 1.08, homeAdvantage: 1.15, matchesAnalyzed: 38 },
+
+  // Italy: Serie B
+  'palermo': { homeAttack: 1.25, awayAttack: 1.08, homeDefence: 0.90, awayDefence: 1.02, homeAdvantage: 1.16, matchesAnalyzed: 26 },
+  'sampdoria': { homeAttack: 1.20, awayAttack: 1.05, homeDefence: 0.92, awayDefence: 1.05, homeAdvantage: 1.14, matchesAnalyzed: 26 },
+
+  // Germany: 2. Bundesliga
+  'hamburger sv': { homeAttack: 1.32, awayAttack: 1.12, homeDefence: 0.92, awayDefence: 1.05, homeAdvantage: 1.18, matchesAnalyzed: 26 },
+  'hertha bsc': { homeAttack: 1.22, awayAttack: 1.05, homeDefence: 0.98, awayDefence: 1.10, homeAdvantage: 1.14, matchesAnalyzed: 26 },
+
+  // Asia: AFC Champions League Elite
+  'al-ain': { homeAttack: 1.30, awayAttack: 1.12, homeDefence: 0.88, awayDefence: 1.00, homeAdvantage: 1.16, matchesAnalyzed: 12 },
+  'yokohama f. marinos': { homeAttack: 1.28, awayAttack: 1.12, homeDefence: 0.92, awayDefence: 1.04, homeAdvantage: 1.14, matchesAnalyzed: 12 },
 };
 
 export const BASELINE_RATING: TeamRatings = {
@@ -491,379 +527,5 @@ export function predictPoissonDC(
     homeWinProbability: homeWinProb,
     drawProbability: drawProb,
     awayWinProbability: awayWinProb,
-  };
-}
-
-// ==================== 2. BASKETBALL MODEL (NBA & International) ====================
-
-// Standard normal cumulative distribution function approximation (error function)
-function normalCDF(x: number): number {
-  const t = 1 / (1 + 0.2316419 * Math.abs(x));
-  const d = 0.3989423 * Math.exp((-x * x) / 2);
-  const prob = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
-  return x > 0 ? 1 - prob : prob;
-}
-
-export interface BasketballPrediction {
-  sport: 'basketball';
-  expectedPoints: { home: number; away: number; total: number };
-  spreadPrediction: {
-    favoredTeam: string;
-    projectedSpread: number; // e.g. -6.5
-    coverProbabilities: { homeCover: number; awayCover: number };
-  };
-  moneylineProbabilities: { homeWin: number; awayWin: number };
-  totals: {
-    line: number;
-    overProb: number;
-    underProb: number;
-  };
-  quarters: {
-    q1Expected: { home: number; away: number; total: number };
-    firstHalfExpected: { home: number; away: number; total: number };
-  };
-  predictedWinner: string;
-  confidenceRating: 'Very High' | 'High' | 'Moderate' | 'Low (Toss-up)';
-  recommendedMarkets: Array<{
-    market: string;
-    prediction: string;
-    probability: number;
-    confidence: 'Very High' | 'High' | 'Moderate';
-    reasoning: string;
-  }>;
-  keyInsights: string[];
-}
-
-export function predictBasketballNBA(
-  homeTeam: string,
-  awayTeam: string,
-  homePace: number = 100.5,
-  awayPace: number = 99.2,
-  homeORtg: number = 118.2, // Pts per 100 possessions
-  homeDRtg: number = 110.5,
-  awayORtg: number = 114.0,
-  awayDRtg: number = 113.8,
-  lineupNotes?: string[]
-): BasketballPrediction {
-  const leagueAvgPace = 99.5;
-  const leagueAvgRtg = 114.5;
-  const homeAdvantagePts = 3.2; // NBA standard home court advantage
-
-  // Projected game pace
-  const projectedPace = (homePace * awayPace) / leagueAvgPace;
-
-  // Expected points per 100 possessions
-  const homeAdjORtg = (homeORtg * awayDRtg) / leagueAvgRtg;
-  const awayAdjORtg = (awayORtg * homeDRtg) / leagueAvgRtg;
-
-  const rawHomePts = projectedPace * (homeAdjORtg / 100) + homeAdvantagePts / 2;
-  const rawAwayPts = projectedPace * (awayAdjORtg / 100) - homeAdvantagePts / 2;
-
-  const homePts = parseFloat(rawHomePts.toFixed(1));
-  const awayPts = parseFloat(rawAwayPts.toFixed(1));
-  const totalPts = parseFloat((homePts + awayPts).toFixed(1));
-
-  // Point spread (Margin of victory)
-  const margin = homePts - awayPts;
-  const spreadStdDev = 11.5; // Standard deviation of NBA game margins
-
-  // Win probability via Gaussian CDF
-  const zWin = margin / spreadStdDev;
-  const homeWinProb = parseFloat((normalCDF(zWin) * 100).toFixed(2));
-  const awayWinProb = parseFloat((100 - homeWinProb).toFixed(2));
-
-  // Totals Over/Under probability (baseline line at rounded median)
-  const totalsLine = Math.round(totalPts * 2) / 2;
-  const totalStdDev = 15.2;
-  const zTotal = (totalPts - totalsLine) / totalStdDev;
-  const overProb = parseFloat((normalCDF(zTotal) * 100).toFixed(2));
-  const underProb = parseFloat((100 - overProb).toFixed(2));
-
-  // Spread cover probability against projected spread
-  const marketSpread = Math.round(margin * 2) / 2;
-  const zSpread = (margin - marketSpread) / spreadStdDev;
-  const homeCoverProb = parseFloat((normalCDF(zSpread) * 100).toFixed(2));
-  const awayCoverProb = parseFloat((100 - homeCoverProb).toFixed(2));
-
-  const favoredTeam = margin >= 0 ? homeTeam : awayTeam;
-  const predictedWinner = favoredTeam;
-
-  let confidenceRating: 'Very High' | 'High' | 'Moderate' | 'Low (Toss-up)' = 'Moderate';
-  if (Math.abs(margin) >= 9) confidenceRating = 'Very High';
-  else if (Math.abs(margin) >= 5) confidenceRating = 'High';
-  else if (Math.abs(margin) >= 2) confidenceRating = 'Moderate';
-  else confidenceRating = 'Low (Toss-up)';
-
-  const recommendedMarkets: Array<{
-    market: string;
-    prediction: string;
-    probability: number;
-    confidence: 'Very High' | 'High' | 'Moderate';
-    reasoning: string;
-  }> = [];
-
-  const maxProb = Math.max(homeWinProb, awayWinProb);
-  recommendedMarkets.push({
-    market: 'Moneyline Winner',
-    prediction: `${predictedWinner} to Win`,
-    probability: maxProb,
-    confidence: maxProb >= 72 ? 'Very High' : maxProb >= 60 ? 'High' : 'Moderate',
-    reasoning: `${predictedWinner} projected with ${maxProb}% win likelihood based on offensive rating differential (+${Math.abs(margin).toFixed(1)} net rating).`,
-  });
-
-  recommendedMarkets.push({
-    market: 'Game Total Points',
-    prediction: `${totalPts >= totalsLine ? 'Over' : 'Under'} ${totalsLine - 3.5} Alternate Total`,
-    probability: 65.5,
-    confidence: 'High',
-    reasoning: `Combined pace factor of ${projectedPace.toFixed(1)} possessions points toward a ${totalPts >= totalsLine ? 'high' : 'controlled'}-scoring game.`,
-  });
-
-  return {
-    sport: 'basketball',
-    expectedPoints: { home: homePts, away: awayPts, total: totalPts },
-    spreadPrediction: {
-      favoredTeam,
-      projectedSpread: parseFloat((-Math.abs(margin)).toFixed(1)),
-      coverProbabilities: { homeCover: homeCoverProb, awayCover: awayCoverProb },
-    },
-    moneylineProbabilities: { homeWin: homeWinProb, awayWin: awayWinProb },
-    totals: { line: totalsLine, overProb, underProb },
-    quarters: {
-      q1Expected: { home: parseFloat((homePts * 0.25).toFixed(1)), away: parseFloat((awayPts * 0.25).toFixed(1)), total: parseFloat((totalPts * 0.25).toFixed(1)) },
-      firstHalfExpected: { home: parseFloat((homePts * 0.50).toFixed(1)), away: parseFloat((awayPts * 0.50).toFixed(1)), total: parseFloat((totalPts * 0.50).toFixed(1)) },
-    },
-    predictedWinner,
-    confidenceRating,
-    recommendedMarkets,
-    keyInsights: [
-      `Projected Score: ${homeTeam} ${homePts} - ${awayTeam} ${awayPts} (Projected Pace: ${projectedPace.toFixed(1)} possessions)`,
-      `Projected Point Spread: ${favoredTeam} ${margin >= 0 ? '-' : '+'}${Math.abs(margin).toFixed(1)} points`,
-      `Over/Under Baseline: ${totalsLine} points (${overProb}% Over / ${underProb}% Under)`,
-      ...(lineupNotes || []),
-    ],
-  };
-}
-
-// ==================== 3. ICE HOCKEY MODEL (NHL & International) ====================
-
-export interface HockeyPrediction {
-  sport: 'hockey';
-  expectedGoals: { home: number; away: number; total: number };
-  regulation60m: { homeWin: number; draw: number; awayWin: number };
-  moneylineOverall: { homeWin: number; awayWin: number };
-  puckLine: {
-    homeCover15: number; // Home wins by 2+ or loses by <= 1
-    awayCover15: number;
-  };
-  totals: {
-    over55: number;
-    under55: number;
-    over65: number;
-    under65: number;
-  };
-  predictedWinner: string;
-  confidenceRating: 'Very High' | 'High' | 'Moderate' | 'Low (Toss-up)';
-  recommendedMarkets: Array<{
-    market: string;
-    prediction: string;
-    probability: number;
-    confidence: 'Very High' | 'High' | 'Moderate';
-    reasoning: string;
-  }>;
-  keyInsights: string[];
-}
-
-export function predictHockeyNHL(
-  homeTeam: string,
-  awayTeam: string,
-  homeAttack: number = 3.3, // Goals per 60 min
-  homeGAA: number = 2.6, // Goalie goals against avg
-  awayAttack: number = 3.1,
-  awayGAA: number = 2.9,
-  lineupNotes?: string[]
-): HockeyPrediction {
-  const lambdaHome = (homeAttack * awayGAA) / 3.0 * 1.08; // 8% home ice edge
-  const lambdaAway = (awayAttack * homeGAA) / 3.0;
-
-  let pHomeWin = 0, pDraw = 0, pAwayWin = 0;
-  let pOver55 = 0, pOver65 = 0;
-  let pHomeBy2Plus = 0, pAwayBy2Plus = 0;
-
-  for (let h = 0; h <= 8; h++) {
-    for (let a = 0; a <= 8; a++) {
-      const prob = poissonPMF(h, lambdaHome) * poissonPMF(a, lambdaAway);
-      if (h > a) pHomeWin += prob;
-      else if (h < a) pAwayWin += prob;
-      else pDraw += prob;
-
-      if (h + a > 5.5) pOver55 += prob;
-      if (h + a > 6.5) pOver65 += prob;
-
-      if (h - a >= 2) pHomeBy2Plus += prob;
-      if (a - h >= 2) pAwayBy2Plus += prob;
-    }
-  }
-
-  const regTotal = pHomeWin + pDraw + pAwayWin;
-  const regNorm = regTotal > 0 ? 1 / regTotal : 1;
-
-  const regHome = parseFloat(((pHomeWin * regNorm) * 100).toFixed(2));
-  const regDraw = parseFloat(((pDraw * regNorm) * 100).toFixed(2));
-  const regAway = parseFloat(((pAwayWin * regNorm) * 100).toFixed(2));
-
-  // Overtime / Shootout tie-breaker: ~54% home ice win in OT
-  const otHomeWinFraction = 0.54;
-  const overallHomeWin = parseFloat((regHome + (regDraw * otHomeWinFraction)).toFixed(2));
-  const overallAwayWin = parseFloat((100 - overallHomeWin).toFixed(2));
-
-  const homeCover15 = parseFloat(((pHomeBy2Plus + pDraw + (pAwayWin - pAwayBy2Plus)) * regNorm * 100).toFixed(2));
-  const awayCover15 = parseFloat((100 - homeCover15).toFixed(2));
-
-  const over55 = parseFloat(((pOver55 * regNorm) * 100).toFixed(2));
-  const under55 = parseFloat((100 - over55).toFixed(2));
-  const over65 = parseFloat(((pOver65 * regNorm) * 100).toFixed(2));
-  const under65 = parseFloat((100 - over65).toFixed(2));
-
-  const predictedWinner = overallHomeWin >= 50 ? homeTeam : awayTeam;
-
-  return {
-    sport: 'hockey',
-    expectedGoals: {
-      home: parseFloat(lambdaHome.toFixed(2)),
-      away: parseFloat(lambdaAway.toFixed(2)),
-      total: parseFloat((lambdaHome + lambdaAway).toFixed(2)),
-    },
-    regulation60m: { homeWin: regHome, draw: regDraw, awayWin: regAway },
-    moneylineOverall: { homeWin: overallHomeWin, awayWin: overallAwayWin },
-    puckLine: { homeCover15, awayCover15 },
-    totals: { over55, under55, over65, under65 },
-    predictedWinner,
-    confidenceRating: Math.abs(overallHomeWin - 50) >= 15 ? 'High' : 'Moderate',
-    recommendedMarkets: [
-      {
-        market: 'Moneyline (Inc. OT)',
-        prediction: `${predictedWinner} to Win (Inc. Overtime)`,
-        probability: Math.max(overallHomeWin, overallAwayWin),
-        confidence: 'High',
-        reasoning: `Goalie GAA matchup and expected goal share gives ${predictedWinner} an advantage.`,
-      },
-      {
-        market: 'Total Goals (O/U 5.5)',
-        prediction: `${over55 >= 55 ? 'Over' : 'Under'} 5.5 Goals`,
-        probability: Math.max(over55, under55),
-        confidence: 'Moderate',
-        reasoning: `Combined goal average projected at ${(lambdaHome + lambdaAway).toFixed(2)} goals.`,
-      },
-    ],
-    keyInsights: [
-      `Expected 60-min Goals: ${homeTeam} (${lambdaHome.toFixed(2)}) - ${awayTeam} (${lambdaAway.toFixed(2)})`,
-      `Overtime Probability: ${regDraw}% chance of game going to 3-on-3 OT/Shootout`,
-      `Puck Line (+1.5): ${homeCover15}% likelihood of covering`,
-      ...(lineupNotes || []),
-    ],
-  };
-}
-
-// ==================== 4. TENNIS MODEL (ATP / WTA / Grand Slams) ====================
-
-export interface TennisPrediction {
-  sport: 'tennis';
-  matchWinner: { player1Prob: number; player2Prob: number };
-  setBetting: {
-    twoZero: number; // 2-0
-    twoOne: number; // 2-1
-    oneTwo: number; // 1-2
-    zeroTwo: number; // 0-2
-  };
-  totalGames: {
-    line: number;
-    overProb: number;
-    underProb: number;
-  };
-  firstSetWinner: { player1Prob: number; player2Prob: number };
-  predictedWinner: string;
-  confidenceRating: 'Very High' | 'High' | 'Moderate' | 'Low (Toss-up)';
-  recommendedMarkets: Array<{
-    market: string;
-    prediction: string;
-    probability: number;
-    confidence: 'Very High' | 'High' | 'Moderate';
-    reasoning: string;
-  }>;
-  keyInsights: string[];
-}
-
-export function predictTennis(
-  player1: string,
-  player2: string,
-  p1ServiceHold: number = 0.86, // 86% hold rate on surface
-  p2ServiceHold: number = 0.82,
-  surface: 'Hard' | 'Clay' | 'Grass' = 'Hard',
-  lineupNotes?: string[]
-): TennisPrediction {
-  // Markov approximation for set win probability from hold probabilities
-  const holdDiff = p1ServiceHold - p2ServiceHold;
-  const p1SetProb = Math.min(0.95, Math.max(0.05, 0.50 + holdDiff * 2.8));
-  const p2SetProb = 1 - p1SetProb;
-
-  // Best of 3 match win probability: P1 wins 2-0 or 2-1
-  const p2_0 = Math.pow(p1SetProb, 2);
-  const p2_1 = 2 * p1SetProb * (1 - p1SetProb) * p1SetProb;
-  const p0_2 = Math.pow(p2SetProb, 2);
-  const p1_2 = 2 * p2SetProb * (1 - p2SetProb) * p2SetProb;
-
-  const p1MatchWin = parseFloat(((p2_0 + p2_1) * 100).toFixed(2));
-  const p2MatchWin = parseFloat(((p0_2 + p1_2) * 100).toFixed(2));
-
-  // Expected games
-  const avgGamesPerSet = 9.8 + (1 - Math.abs(holdDiff)) * 0.8;
-  const expectedSets = 2.0 + 2 * p1SetProb * p2SetProb;
-  const expectedTotalGames = avgGamesPerSet * expectedSets;
-  const gamesLine = 22.5;
-
-  const overProb = parseFloat((normalCDF((expectedTotalGames - gamesLine) / 3.5) * 100).toFixed(2));
-  const underProb = parseFloat((100 - overProb).toFixed(2));
-
-  const predictedWinner = p1MatchWin >= p2MatchWin ? player1 : player2;
-
-  return {
-    sport: 'tennis',
-    matchWinner: { player1Prob: p1MatchWin, player2Prob: p2MatchWin },
-    setBetting: {
-      twoZero: parseFloat((p2_0 * 100).toFixed(2)),
-      twoOne: parseFloat((p2_1 * 100).toFixed(2)),
-      oneTwo: parseFloat((p1_2 * 100).toFixed(2)),
-      zeroTwo: parseFloat((p0_2 * 100).toFixed(2)),
-    },
-    totalGames: { line: gamesLine, overProb, underProb },
-    firstSetWinner: {
-      player1Prob: parseFloat((p1SetProb * 100).toFixed(2)),
-      player2Prob: parseFloat((p2SetProb * 100).toFixed(2)),
-    },
-    predictedWinner,
-    confidenceRating: Math.abs(p1MatchWin - 50) >= 20 ? 'Very High' : Math.abs(p1MatchWin - 50) >= 12 ? 'High' : 'Moderate',
-    recommendedMarkets: [
-      {
-        market: 'Match Winner',
-        prediction: `${predictedWinner} to Win`,
-        probability: Math.max(p1MatchWin, p2MatchWin),
-        confidence: Math.abs(p1MatchWin - 50) >= 15 ? 'High' : 'Moderate',
-        reasoning: `${predictedWinner} holds service at ${(Math.max(p1ServiceHold, p2ServiceHold) * 100).toFixed(1)}% on ${surface} courts.`,
-      },
-      {
-        market: 'Set Handicap',
-        prediction: `${predictedWinner} (+1.5 Sets)`,
-        probability: parseFloat(Math.min(96, Math.max(p1MatchWin, p2MatchWin) + 18).toFixed(1)),
-        confidence: 'Very High',
-        reasoning: `Extremely high probability of winning at least one set on ${surface}.`,
-      },
-    ],
-    keyInsights: [
-      `Court Surface: ${surface} &bull; Service Hold Advantage: ${player1} (${(p1ServiceHold * 100).toFixed(0)}%) vs ${player2} (${(p2ServiceHold * 100).toFixed(0)}%)`,
-      `Most Likely Set Score: ${p1MatchWin >= 50 ? '2-0' : '0-2'} (${Math.max(p2_0, p0_2) * 100 > 35 ? 'Decisive win' : 'Tightly contested'})`,
-      `Projected Games: ${expectedTotalGames.toFixed(1)} games (Line ${gamesLine})`,
-      ...(lineupNotes || []),
-    ],
   };
 }
