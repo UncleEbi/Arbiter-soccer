@@ -1,6 +1,8 @@
 # Arbiter Sports Analytics
 
-Advanced multi-sport predictive analytics and statistical calibration platform covering **Football (Soccer), Basketball (NBA), Ice Hockey (NHL), and Tennis (ATP)** across the UK, Europe, the Americas, and international tours.
+Advanced multi-sport predictive analytics and statistical calibration platform covering **Football (Soccer), Basketball (NBA), Ice Hockey (NHL), and Tennis (ATP)** across the UK, Europe, the Americas, Australia, Asia, and international tours.
+
+The fixture shelf includes the Premier League, La Liga, **Serie A and Serie B (Italy)**, the **Bundesliga and 2. Bundesliga (Germany)**, MLS, the **A-League Men (Australia)**, **J1 League (Japan)**, **K League 1 (South Korea)**, the **Saudi Pro League**, and the **AFC Champions League Elite (Asia)**, so predictions are generated for Italian, German, Australian, and Asian leagues alongside the existing competitions.
 
 ## Key Features & Statistical Architecture
 
