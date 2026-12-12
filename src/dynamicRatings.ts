@@ -8,6 +8,7 @@ import {
   BASELINE_RATING,
   canonicalTeamName,
 } from './model';
+import { teamDisplayName } from './displayNames';
 
 export interface RatingHistoryPoint {
   date: string;
@@ -90,7 +91,7 @@ export class DynamicRatingEngine {
 
     // 1. Initialize Soccer ratings from DEFAULT_TEAM_RATINGS
     for (const [normName, base] of Object.entries(DEFAULT_TEAM_RATINGS)) {
-      const displayName = normName.split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+      const displayName = teamDisplayName(normName);
       this.ratings.set(
         normName,
         createInitialRating(displayName, normName, 'soccer', base.homeAttack, base.awayAttack, base.homeDefence, base.awayDefence, base.homeAdvantage, base.matchesAnalyzed, now)
@@ -134,7 +135,10 @@ export class DynamicRatingEngine {
     for (const item of data) {
       const t = item as DynamicTeamRating;
       if (t && typeof t.normalizedName === 'string') {
-        this.ratings.set(t.normalizedName, t);
+        // Older snapshots stored the plain key as the name. Re-apply the
+        // display name so restored ratings read the same as fresh ones.
+        const seeded = t.normalizedName in DEFAULT_TEAM_RATINGS;
+        this.ratings.set(t.normalizedName, seeded ? { ...t, team: teamDisplayName(t.normalizedName) } : t);
       }
     }
   }
