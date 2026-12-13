@@ -52,7 +52,7 @@ export default function Ratings() {
               className="btn btn-sm"
               aria-pressed={sport === s}
               onClick={() => setSport(s)}
-              style={sport === s ? { background: 'var(--ink)', color: '#f6f7f3', borderColor: 'var(--ink)' } : undefined}
+              style={sport === s ? { background: 'var(--model)', color: '#0b0d0c', borderColor: 'var(--model)' } : undefined}
             >
               {s === 'all' ? 'All' : SPORT_NAME[s]}
             </button>
@@ -90,7 +90,7 @@ export default function Ratings() {
                     <tr
                       key={t.normalizedName}
                       onClick={() => setOpen(t.normalizedName)}
-                      style={{ cursor: 'pointer', background: open === t.normalizedName ? '#e9ecE4' : undefined }}
+                      style={{ cursor: 'pointer', background: open === t.normalizedName ? 'var(--model-wash)' : undefined }}
                     >
                       <td>
                         <div style={{ fontWeight: 600 }}>{t.team}</div>

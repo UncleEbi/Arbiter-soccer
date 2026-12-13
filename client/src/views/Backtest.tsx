@@ -74,7 +74,7 @@ export default function Backtest() {
               }}
               style={
                 strategy === s.key
-                  ? { background: 'var(--ink)', color: '#f6f7f3', borderColor: 'var(--ink)' }
+                  ? { background: 'var(--model)', color: '#0b0d0c', borderColor: 'var(--model)' }
                   : undefined
               }
             >

@@ -64,13 +64,14 @@ export default function Slate({
       </div>
 
       <div className="inline-form" style={{ marginBottom: 14 }}>
-        <button className="btn btn-sm" aria-pressed={sport === 'all'} onClick={() => setSport('all')}>
+        <button className="btn btn-sm" aria-pressed={sport === 'all'} onClick={() => setSport('all')}
+          style={sport === 'all' ? { background: 'var(--model)', color: '#0b0d0c', borderColor: 'var(--model)' } : undefined}>
           All sports ({rows.length})
         </button>
         {(Object.keys(SPORT_GLYPH) as Sport[]).map((s) =>
           sportCounts[s] ? (
             <button key={s} className="btn btn-sm" aria-pressed={sport === s} onClick={() => setSport(s)}
-              style={sport === s ? { background: 'var(--ink)', color: '#f6f7f3', borderColor: 'var(--ink)' } : undefined}>
+              style={sport === s ? { background: 'var(--model)', color: '#0b0d0c', borderColor: 'var(--model)' } : undefined}>
               {SPORT_GLYPH[s]} {SPORT_NAME[s]} ({sportCounts[s]})
             </button>
           ) : null,

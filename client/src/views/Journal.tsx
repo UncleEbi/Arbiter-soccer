@@ -70,7 +70,7 @@ export default function Journal({ onChanged }: { onChanged: () => void }) {
               className="btn btn-sm"
               aria-pressed={filter === f}
               onClick={() => setFilter(f)}
-              style={filter === f ? { background: 'var(--ink)', color: '#f6f7f3', borderColor: 'var(--ink)' } : undefined}
+              style={filter === f ? { background: 'var(--model)', color: '#0b0d0c', borderColor: 'var(--model)' } : undefined}
             >
               {f === 'all' ? `All (${bets.length})` : f === 'pending' ? `Pending (${stats.pendingBets})` : `Settled (${stats.settledBets})`}
             </button>

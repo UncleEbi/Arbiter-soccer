@@ -33,7 +33,7 @@ export default function Calibration() {
         <div className="inline-form">
           {(['all', 'soccer', 'basketball', 'hockey', 'tennis'] as const).map((s) => (
             <button key={s} className="btn btn-sm" aria-pressed={sport === s} onClick={() => setSport(s)}
-              style={sport === s ? { background: 'var(--ink)', color: '#f6f7f3', borderColor: 'var(--ink)' } : undefined}>
+              style={sport === s ? { background: 'var(--model)', color: '#0b0d0c', borderColor: 'var(--model)' } : undefined}>
               {s === 'all' ? 'All' : SPORT_NAME[s]}
             </button>
           ))}
@@ -67,7 +67,7 @@ export default function Calibration() {
             {data.bins.map((b) => (
               <div key={b.binIndex} style={{ display: 'grid', gridTemplateColumns: '66px 1fr 62px', gap: 10, alignItems: 'center', padding: '5px 0' }}>
                 <span className="tiny mono muted">{b.range}</span>
-                <div style={{ position: 'relative', height: 16, background: '#e6e9e1', borderRadius: 2 }}>
+                <div style={{ position: 'relative', height: 16, background: 'var(--rule)', borderRadius: 2 }}>
                   <div style={{ position: 'absolute', inset: '0 auto 0 0', width: `${b.predictedAvg}%`, background: 'var(--ink)', opacity: 0.25, borderRadius: 2 }} />
                   <div style={{ position: 'absolute', top: 2, bottom: 2, width: `${b.empiricalWinRate}%`, background: GAP[b.status], borderRadius: 2, opacity: b.sampleCount === 0 ? 0 : 1 }} />
                 </div>
