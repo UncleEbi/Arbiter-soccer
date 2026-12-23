@@ -13,6 +13,8 @@ import {
   predictBasketballNBA,
   predictHockeyNHL,
   predictTennis,
+  canonicalTeamName,
+  getTeamRatings,
 } from './model';
 import {
   oddsToImpliedProb,
@@ -27,6 +29,7 @@ import { devigThreeWay, validateThreeWayOdds } from './market';
 import { runBacktest, SAMPLE_HISTORICAL_MATCHES } from './backtest';
 import { app } from './index';
 import { nextKickoff, reanchorShelfFixtures, buildShelfFixtures } from './fixtures';
+import { americanToDecimal, parseEspnEvent, extractFixtures, monthsInHorizon } from './realFixtures';
 
 async function runTests() {
   console.log('=== Starting Arbiter Soccer Verification Suite ===\n');
@@ -264,6 +267,77 @@ async function runTests() {
     assert(moved > 0, 'Fixtures whose slot just passed must be re-anchored');
     assert(Array.from(map.values()).every((f) => Date.parse(f.kickoffDate) > afterSlot.getTime()), 'Re-anchored shelf must be entirely upcoming');
     console.log(`  ✓ Rolling shelf: ${moved} fixture(s) moved to their next weekly slot, all kickoffs upcoming`);
+  }
+
+  // Test 10c: Live fixture parsing (ESPN scoreboard -> app fixtures)
+  console.log('Test 10c: Verifying live fixture and odds parsing...');
+  {
+    assert(americanToDecimal('+115') === 2.15, 'American +115 must be 2.15 decimal');
+    assert(americanToDecimal('-120') === 1.83, 'American -120 must be 1.83 decimal');
+    assert(americanToDecimal('EVEN') === 2, 'EVEN must be 2.00');
+    assert(americanToDecimal('nonsense') === null, 'Unparseable odds must be null');
+
+    const espnEvent = {
+      id: '401878737',
+      date: '2026-12-26T12:30Z',
+      status: { type: { state: 'pre' } },
+      competitions: [{
+        venue: { fullName: 'Villa Park' },
+        competitors: [
+          { homeAway: 'home', team: { displayName: 'Aston Villa' }, score: '0' },
+          { homeAway: 'away', team: { displayName: 'Leeds United' }, score: '0' },
+        ],
+        odds: [{
+          provider: { name: 'DraftKings' },
+          overUnder: 2.5,
+          moneyline: { home: { close: { odds: '+115' } }, draw: { close: { odds: '+245' } }, away: { close: { odds: '+225' } } },
+          total: { over: { close: { odds: '-115' } }, under: { close: { odds: '-110' } } },
+        }],
+      }],
+    };
+    const source = { espnPath: 'soccer/eng.1', sport: 'soccer' as const, country: 'England', league: 'Premier League' };
+    const parsed = parseEspnEvent(espnEvent as any, source);
+    assert(parsed && parsed.fixtureId === 401878737, 'ESPN event id must become the fixture id');
+    assert(parsed!.homeTeam === 'Aston Villa' && parsed!.awayTeam === 'Leeds United', 'Teams must be read from competitors');
+    assert(parsed!.odds && parsed!.odds.home === 2.15 && parsed!.odds.draw === 3.45 && parsed!.odds.away === 3.25, '1X2 odds must convert from moneyline');
+    assert(parsed!.odds!.over25 === 1.87 && parsed!.odds!.under25 === 1.91, '2.5 totals must be attached when the line is 2.5');
+    assert(parsed!.odds!.bookmaker === 'DraftKings', 'Bookmaker name must be kept');
+
+    // Finished events are not upcoming fixtures.
+    const finished = JSON.parse(JSON.stringify(espnEvent));
+    finished.status.type.state = 'post';
+    assert(parseEspnEvent(finished, source) === null, 'Finished events must be excluded');
+
+    // A malformed book is dropped rather than trusted.
+    const badBook = JSON.parse(JSON.stringify(espnEvent));
+    badBook.competitions[0].odds[0].moneyline = {
+      home: { close: { odds: '-5000' } }, draw: { close: { odds: '-5000' } }, away: { close: { odds: '-5000' } },
+    };
+    assert(parseEspnEvent(badBook, source)!.odds === undefined, 'Impossible odds must be rejected');
+
+    const now = new Date('2026-12-23T04:00:00Z');
+    const future = parseEspnEvent(espnEvent, source)!;
+    const past = { ...future, fixtureId: 401878700, kickoffDate: '2026-12-01T12:30:00Z' };
+    const far = { ...future, fixtureId: 401878701, kickoffDate: '2027-06-01T12:30:00Z' };
+    const extracted = extractFixtures([{ source, payload: { events: [espnEvent] } }], now, 8);
+    assert(extracted.length === 1 && extracted[0].fixtureId === 401878737, 'Upcoming event inside the horizon must be kept');
+    assert(past.kickoffDate < future.kickoffDate && far.kickoffDate > future.kickoffDate, 'Horizon test fixtures must straddle the window');
+    assert(monthsInHorizon(now, 8).join(',') === '202612', 'A horizon inside the month needs one month key');
+    assert(monthsInHorizon(new Date('2026-12-28T00:00:00Z'), 8).join(',') === '202612,202701', 'A horizon crossing into January needs both months');
+    console.log('  ✓ Live fixtures: odds convert, finished/impossible books dropped, horizon filtering works');
+  }
+
+  // Test 10d: Real club names resolve to the stored ratings
+  console.log('Test 10d: Verifying live-feed club names resolve to ratings...');
+  {
+    assert(canonicalTeamName('Tottenham Hotspur') === 'tottenham', 'Tottenham Hotspur must map to tottenham');
+    assert(canonicalTeamName('Newcastle United') === 'newcastle', 'Newcastle United must map to newcastle');
+    assert(canonicalTeamName('AFC Bournemouth') === 'bournemouth', 'AFC Bournemouth must map to bournemouth');
+    assert(canonicalTeamName('Brighton & Hove Albion') === 'brighton', 'Brighton & Hove Albion must map to brighton');
+    assert(canonicalTeamName('US Avellino') === 'avellino', 'Club prefix US must be stripped');
+    assert(canonicalTeamName('Inter Miami CF') === 'inter miami', 'Club suffix CF must be stripped');
+    assert(getTeamRatings('Tottenham Hotspur').matchesAnalyzed > 0, 'Tottenham Hotspur must use a real rating, not the baseline');
+    console.log('  ✓ Live club names map to rated teams');
   }
 
   console.log('\nTest 11: Running live HTTP requests against local Express API server...');

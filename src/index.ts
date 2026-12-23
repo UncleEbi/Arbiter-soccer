@@ -13,6 +13,7 @@ import {
   LiveStats,
   LineupModifier,
   normalizeTeamName,
+  getTeamRatings,
 } from './model';
 import {
   identifyValueBets,
@@ -75,6 +76,7 @@ function persistState(): void {
 export type { TeamLineupInfo, MatchStatsInfo, MatchData } from './fixtures';
 export { DEFAULT_SHELF_FIXTURES } from './fixtures';
 import { MatchData, DEFAULT_SHELF_FIXTURES, reanchorShelfFixtures } from './fixtures';
+import { fetchLiveFixtures, LIVE_LEAGUES } from './realFixtures';
 
 // Local-first shelf repository initialized from default benchmark fixtures
 const matches: Map<string, MatchData> = new Map(
@@ -91,11 +93,88 @@ function refreshShelf(now: Date = new Date()): { moved: number; at: string } {
   return { moved, at: now.toISOString() };
 }
 
-function shelfSorted(): MatchData[] {
-  refreshShelf();
+// Live fixtures. When the network is reachable, real upcoming games and
+// bookmaker prices replace the simulated shelf. The shelf remains the offline
+// fallback and the deterministic dataset used by the test suite.
+//   - on by default for the long-running server and on Vercel
+//   - ARBITER_LIVE_FIXTURES=off forces shelf-only, =on forces it for any entry
+const LIVE_ENABLED =
+  process.env.ARBITER_LIVE_FIXTURES === 'on' ||
+  (process.env.ARBITER_LIVE_FIXTURES !== 'off' && (require.main === module || process.env.VERCEL === '1'));
+const LIVE_TTL_MS = Math.max(30_000, Number(process.env.ARBITER_LIVE_TTL_SEC || 300) * 1000);
+
+interface LiveState {
+  source: 'espn' | 'shelf';
+  fetchedAt: string | null;
+  lastAttemptAt: string | null;
+  error: string | null;
+}
+const liveState: LiveState = { source: 'shelf', fetchedAt: null, lastAttemptAt: null, error: null };
+let liveLastFetchMs = 0;
+let liveInflight: Promise<void> | null = null;
+
+function sortedMatches(): MatchData[] {
+  if (liveState.source === 'espn') {
+    // Drop games that kicked off long ago; only live in-play games outstay their
+    // slot. The next fetch fills the list back up with upcoming fixtures.
+    const now = Date.now();
+    for (const [id, m] of Array.from(matches.entries())) {
+      const t = Date.parse(m.kickoffDate);
+      if (m.status === 'live' ? t < now - 4 * 3600_000 : t < now - 10 * 60_000) matches.delete(id);
+    }
+  } else {
+    refreshShelf();
+  }
   return Array.from(matches.values()).sort(
     (a, b) => Date.parse(a.kickoffDate) - Date.parse(b.kickoffDate) || a.fixtureId - b.fixtureId,
   );
+}
+
+function applyLiveFixtures(fixtures: MatchData[]): void {
+  matches.clear();
+  for (const f of fixtures) matches.set(String(f.fixtureId), f);
+  liveState.source = 'espn';
+  liveState.fetchedAt = new Date().toISOString();
+  liveState.error = null;
+}
+
+/**
+ * Make sure `matches` holds current real fixtures. Cached for LIVE_TTL_MS;
+ * concurrent callers share one in-flight fetch. If the source fails and there
+ * is no previous live data, the rolling shelf is served instead.
+ */
+async function ensureLiveFixtures(force = false): Promise<void> {
+  if (!LIVE_ENABLED) {
+    refreshShelf();
+    return;
+  }
+  const fresh = liveLastFetchMs > 0 && Date.now() - liveLastFetchMs < LIVE_TTL_MS;
+  const hasFixtures = liveState.source === 'espn' && matches.size > 0;
+  if (!force && fresh && hasFixtures) {
+    sortedMatches(); // prune expired games
+    if (matches.size > 0) return;
+  }
+  if (liveInflight) return liveInflight;
+  liveInflight = (async () => {
+    try {
+      const result = await fetchLiveFixtures();
+      liveState.lastAttemptAt = new Date().toISOString();
+      if (result.fixtures.length > 0) {
+        applyLiveFixtures(result.fixtures);
+      } else {
+        liveState.error = 'Live source returned no upcoming fixtures';
+        console.warn('[live] ' + liveState.error + (result.errors.length ? ': ' + result.errors.join('; ') : ''));
+      }
+    } catch (err) {
+      liveState.lastAttemptAt = new Date().toISOString();
+      liveState.error = err instanceof Error ? err.message : String(err);
+      console.error('[live] fixture refresh failed, falling back:', liveState.error);
+    } finally {
+      liveLastFetchMs = Date.now();
+      liveInflight = null;
+    }
+  })();
+  return liveInflight;
 }
 
 // Compute prediction based on sport and country context
@@ -182,16 +261,22 @@ app.get('/health', (_req: Request, res: Response) => {
     message: 'Sports Prediction & Analytics Intelligence API is active (Multi-Sport & Global Modeling)',
     version: '1.3.0',
     currentBankroll: journal.getBankroll(),
+    dataSource: liveState.source,
+    liveEnabled: LIVE_ENABLED,
+    fixtures: matches.size,
+    fixturesFetchedAt: liveState.fetchedAt,
+    liveError: liveState.error,
   });
 });
 
 // Get upcoming matches with optional sport and country filters
-app.get('/matches/upcoming', (req: Request, res: Response) => {
+app.get('/matches/upcoming', async (req: Request, res: Response) => {
   try {
+    await ensureLiveFixtures();
     const sportFilter = req.query.sport as string | undefined;
     const countryFilter = req.query.country as string | undefined;
 
-    let list = shelfSorted();
+    let list = sortedMatches();
     if (sportFilter && sportFilter !== 'all') {
       list = list.filter((m) => m.sport.toLowerCase() === sportFilter.toLowerCase());
     }
@@ -200,7 +285,7 @@ app.get('/matches/upcoming', (req: Request, res: Response) => {
     }
 
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ generatedAt: new Date().toISOString(), matches: list });
+    res.json({ generatedAt: new Date().toISOString(), source: liveState.source, matches: list });
   } catch (error) {
     const errMessage = error instanceof Error ? error.message : String(error);
     console.error('Error fetching matches:', errMessage);
@@ -213,13 +298,24 @@ app.get('/matches/upcoming', (req: Request, res: Response) => {
 // the same logic on a timer.
 app.get('/matches/refresh', async (_req: Request, res: Response) => {
   try {
-    const { moved, at } = refreshShelf();
-    const sync = await feedManager.sync();
+    const live = LIVE_ENABLED;
+    let sync: { source: string; fixturesAdded: number; fixturesUpdated: number; message: string } | null = null;
+    let moved = 0;
+    if (live) {
+      await ensureLiveFixtures(true);
+    } else {
+      moved = refreshShelf().moved;
+      sync = await feedManager.sync();
+    }
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       refreshed: true,
-      at,
+      at: new Date().toISOString(),
+      source: liveState.source,
       fixturesMoved: moved,
+      fixturesFetchedAt: liveState.fetchedAt,
+      lastAttemptAt: liveState.lastAttemptAt,
+      liveError: liveState.error,
       sync,
       total: matches.size,
     });
@@ -231,7 +327,7 @@ app.get('/matches/refresh', async (_req: Request, res: Response) => {
 
 // Get match prediction endpoint
 app.get('/matches/:fixtureId/prediction', async (req: Request, res: Response) => {
-  refreshShelf();
+  await ensureLiveFixtures();
   const fixtureId = req.params.fixtureId as string;
   const match = matches.get(fixtureId);
 
@@ -281,11 +377,12 @@ app.get('/matches/:fixtureId/prediction', async (req: Request, res: Response) =>
 });
 
 // Get comprehensive predictions for all upcoming matches
-app.get('/matches/predictions', (req: Request, res: Response) => {
+app.get('/matches/predictions', async (req: Request, res: Response) => {
+  await ensureLiveFixtures();
   const sportFilter = req.query.sport as string | undefined;
   const countryFilter = req.query.country as string | undefined;
 
-  let list = shelfSorted();
+  let list = sortedMatches();
   if (sportFilter && sportFilter !== 'all') {
     list = list.filter((m) => m.sport.toLowerCase() === sportFilter.toLowerCase());
   }
@@ -306,6 +403,7 @@ app.get('/matches/predictions', (req: Request, res: Response) => {
     status: m.status,
     lineupInfo: m.lineupInfo,
     stats: m.stats,
+    odds: m.odds,
     prediction: computeMatchPrediction(m),
   }));
 
@@ -313,13 +411,15 @@ app.get('/matches/predictions', (req: Request, res: Response) => {
   res.json({
     total: allPredictions.length,
     generatedAt: new Date().toISOString(),
+    source: liveState.source,
+    fixturesFetchedAt: liveState.fetchedAt,
     predictions: allPredictions,
   });
 });
 
 // Scan upcoming matches with odds for value opportunities
-app.get('/matches/value-bets', (req: Request, res: Response) => {
-  refreshShelf();
+app.get('/matches/value-bets', async (req: Request, res: Response) => {
+  await ensureLiveFixtures();
   res.setHeader('Cache-Control', 'no-store');
   const bankroll = req.query.bankroll ? parseFloat(req.query.bankroll as string) : journal.getBankroll();
   const minEdge = req.query.minEdge ? parseFloat(req.query.minEdge as string) : 1.0;
@@ -334,8 +434,14 @@ app.get('/matches/value-bets', (req: Request, res: Response) => {
     valueAnalysis: ValueBetAnalysis;
   }> = [];
 
+  const trainedMap = dynamicRatingEngine.getAsMap();
+  const isRated = (team: string) => getTeamRatings(team, trainedMap).matchesAnalyzed > 0;
+
   for (const match of matches.values()) {
     if (match.status === 'finished' || !match.odds) continue;
+    // A league the ratings table has never seen falls back to the shared
+    // baseline, which would flag every price as value. Skip those instead.
+    if (match.sport === 'soccer' && !(isRated(match.homeTeam) && isRated(match.awayTeam))) continue;
     const pred = computeMatchPrediction(match);
     if (!pred.outcomeProbabilities) continue;
     const valueAnalysis = identifyValueBets(pred.outcomeProbabilities, match.odds, bankroll);
@@ -363,7 +469,8 @@ app.get('/matches/value-bets', (req: Request, res: Response) => {
 });
 
 // Update or set odds for a fixture
-app.post('/matches/:fixtureId/odds', (req: Request, res: Response) => {
+app.post('/matches/:fixtureId/odds', async (req: Request, res: Response) => {
+  await ensureLiveFixtures();
   const fixtureId = req.params.fixtureId as string;
   const match = matches.get(fixtureId);
   if (!match) return res.status(404).json({ error: 'Match not found' });
@@ -413,7 +520,8 @@ app.post('/matches/:fixtureId/odds', (req: Request, res: Response) => {
 });
 
 // Live stats update endpoint
-app.post('/matches/:fixtureId/live-stats', (req: Request, res: Response) => {
+app.post('/matches/:fixtureId/live-stats', async (req: Request, res: Response) => {
+  await ensureLiveFixtures();
   const fixtureId = req.params.fixtureId as string;
   const match = matches.get(fixtureId);
   if (!match) return res.status(404).json({ error: 'Match not found' });
@@ -440,6 +548,7 @@ app.post('/matches/:fixtureId/live-stats', (req: Request, res: Response) => {
 
 // Result reporting endpoint
 app.post('/matches/:fixtureId/result', async (req: Request, res: Response) => {
+  await ensureLiveFixtures();
   const fixtureId = req.params.fixtureId as string;
   const { homeGoals, awayGoals } = req.body;
 
@@ -612,21 +721,24 @@ app.post('/calibration/record', (req: Request, res: Response) => {
 });
 
 // ==================== OPTION 5: DAILY DIGEST & EXPORT SYSTEM ====================
-app.get('/digest/daily', (req: Request, res: Response) => {
+app.get('/digest/daily', async (req: Request, res: Response) => {
+  await ensureLiveFixtures();
   const dateStr = (req.query.date as string) || new Date().toISOString().split('T')[0];
   const digest = generateDailyDigest(Array.from(matches.values()), dateStr);
   res.json(digest);
 });
 
-app.get('/export/csv', (_req: Request, res: Response) => {
-  const csv = exportMatchesToCSV(Array.from(matches.values()));
+app.get('/export/csv', async (_req: Request, res: Response) => {
+  await ensureLiveFixtures();
+  const csv = exportMatchesToCSV(sortedMatches());
   res.setHeader('Content-Type', 'text/csv');
   res.setHeader('Content-Disposition', 'attachment; filename="arbiter-sports-predictions.csv"');
   res.send(csv);
 });
 
-app.get('/export/json', (_req: Request, res: Response) => {
-  const jsonStr = exportMatchesToJSON(Array.from(matches.values()));
+app.get('/export/json', async (_req: Request, res: Response) => {
+  await ensureLiveFixtures();
+  const jsonStr = exportMatchesToJSON(sortedMatches());
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Content-Disposition', 'attachment; filename="arbiter-sports-predictions.json"');
   res.send(jsonStr);
@@ -635,7 +747,8 @@ app.get('/export/json', (_req: Request, res: Response) => {
 app.post('/export/webhook', async (req: Request, res: Response) => {
   const { webhookUrl, date } = req.body;
   if (!webhookUrl) return res.status(400).json({ error: 'webhookUrl is required' });
-  const digest = generateDailyDigest(Array.from(matches.values()), date || new Date().toISOString().split('T')[0]);
+  await ensureLiveFixtures();
+  const digest = generateDailyDigest(sortedMatches(), date || new Date().toISOString().split('T')[0]);
   const result = await dispatchWebhook(webhookUrl, digest);
   res.json(result);
 });
@@ -690,6 +803,14 @@ if (require.main === module) {
   // roll the schedule forward and advance the feed. unref() keeps the timer
   // from holding a short-lived process (tests) alive.
   shelfTimer = setInterval(() => {
+    if (LIVE_ENABLED) {
+      // Real fixtures: refetch on schedule so the slate and prices move even
+      // when nobody has the page open.
+      ensureLiveFixtures(true).catch((err) =>
+        console.error('[live] background refresh failed:', err instanceof Error ? err.message : err),
+      );
+      return;
+    }
     const { moved } = refreshShelf();
     feedManager.sync()
       .then(() => { if (moved > 0) persistState(); })
@@ -698,4 +819,4 @@ if (require.main === module) {
   shelfTimer.unref();
 }
 
-export { app, server, shelfTimer, matches, journal, feedManager, dynamicRatingEngine, calibrationTracker };
+export { app, server, shelfTimer, matches, journal, feedManager, dynamicRatingEngine, calibrationTracker, ensureLiveFixtures, liveState };

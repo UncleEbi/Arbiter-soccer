@@ -124,6 +124,18 @@ export const DEFAULT_TEAM_RATINGS: Record<string, TeamRatings> = {
   'chelsea': { homeAttack: 1.28, awayAttack: 1.14, homeDefence: 0.92, awayDefence: 1.04, homeAdvantage: 1.12, matchesAnalyzed: 38 },
   'manchester united': { homeAttack: 1.20, awayAttack: 1.05, homeDefence: 0.95, awayDefence: 1.08, homeAdvantage: 1.14, matchesAnalyzed: 38 },
   'newcastle': { homeAttack: 1.35, awayAttack: 1.05, homeDefence: 0.85, awayDefence: 1.10, homeAdvantage: 1.20, matchesAnalyzed: 38 },
+  'nottingham forest': { homeAttack: 1.20, awayAttack: 1.00, homeDefence: 0.88, awayDefence: 1.00, homeAdvantage: 1.14, matchesAnalyzed: 38 },
+  'brighton': { homeAttack: 1.28, awayAttack: 1.12, homeDefence: 0.92, awayDefence: 1.02, homeAdvantage: 1.13, matchesAnalyzed: 38 },
+  'crystal palace': { homeAttack: 1.18, awayAttack: 1.05, homeDefence: 0.90, awayDefence: 1.02, homeAdvantage: 1.14, matchesAnalyzed: 38 },
+  'bournemouth': { homeAttack: 1.22, awayAttack: 1.08, homeDefence: 0.95, awayDefence: 1.05, homeAdvantage: 1.13, matchesAnalyzed: 38 },
+  'brentford': { homeAttack: 1.25, awayAttack: 1.10, homeDefence: 0.95, awayDefence: 1.05, homeAdvantage: 1.14, matchesAnalyzed: 38 },
+  'fulham': { homeAttack: 1.22, awayAttack: 1.08, homeDefence: 0.98, awayDefence: 1.08, homeAdvantage: 1.13, matchesAnalyzed: 38 },
+  'everton': { homeAttack: 1.08, awayAttack: 0.92, homeDefence: 0.92, awayDefence: 1.02, homeAdvantage: 1.15, matchesAnalyzed: 38 },
+  'leeds': { homeAttack: 1.15, awayAttack: 1.02, homeDefence: 1.00, awayDefence: 1.10, homeAdvantage: 1.14, matchesAnalyzed: 38 },
+  'sunderland': { homeAttack: 1.18, awayAttack: 1.02, homeDefence: 0.95, awayDefence: 1.05, homeAdvantage: 1.16, matchesAnalyzed: 38 },
+  'ipswich': { homeAttack: 1.05, awayAttack: 0.92, homeDefence: 1.08, awayDefence: 1.16, homeAdvantage: 1.14, matchesAnalyzed: 38 },
+  'coventry': { homeAttack: 1.10, awayAttack: 0.96, homeDefence: 1.05, awayDefence: 1.13, homeAdvantage: 1.14, matchesAnalyzed: 38 },
+  'hull': { homeAttack: 1.02, awayAttack: 0.90, homeDefence: 1.10, awayDefence: 1.18, homeAdvantage: 1.14, matchesAnalyzed: 38 },
 
   // Spain: La Liga
   'real madrid': { homeAttack: 1.58, awayAttack: 1.38, homeDefence: 0.58, awayDefence: 0.68, homeAdvantage: 1.16, matchesAnalyzed: 38 },
@@ -263,6 +275,19 @@ const RATING_ALIASES: Record<string, string> = {
   'leipzig': 'rb leipzig',
   'psg': 'paris saint-germain',
   'atletico': 'atletico madrid',
+  // Live feeds use full registered club names; map them to the stored keys.
+  'tottenham hotspur': 'tottenham',
+  'newcastle united': 'newcastle',
+  'brighton & hove albion': 'brighton',
+  'brighton and hove albion': 'brighton',
+  'afc bournemouth': 'bournemouth',
+  'coventry city': 'coventry',
+  'leeds united': 'leeds',
+  'ipswich town': 'ipswich',
+  'hull city': 'hull',
+  'paris saint germain': 'paris saint-germain',
+  'inter miami cf': 'inter miami',
+  'us avellino': 'avellino',
 };
 
 export const BASELINE_RATING: TeamRatings = {
@@ -329,7 +354,18 @@ export function canonicalTeamName(name: string): string {
   if (DEFAULT_TEAM_RATINGS[normalized]) return normalized;
   const folded = foldUmlautDigraphs(normalized);
   if (DEFAULT_TEAM_RATINGS[folded]) return folded;
-  return RATING_ALIASES[normalized] ?? RATING_ALIASES[folded] ?? normalized;
+  const aliased = RATING_ALIASES[normalized] ?? RATING_ALIASES[folded];
+  if (aliased) return aliased;
+  // Club prefixes/suffixes used by feeds: "AFC Bournemouth" -> "bournemouth",
+  // "Inter Miami CF" -> "inter miami". Only applied when the bare name is known.
+  const stripped = normalized
+    .replace(/^(fc|afc|ac|as|ssc|us|sc|cf|cd|rc|ud)\s+/, '')
+    .replace(/\s+(fc|afc|cf|sc|club)$/, '');
+  if (stripped !== normalized) {
+    if (DEFAULT_TEAM_RATINGS[stripped]) return stripped;
+    if (RATING_ALIASES[stripped]) return RATING_ALIASES[stripped];
+  }
+  return normalized;
 }
 
 function findDefaultRating(normalized: string): TeamRatings | undefined {

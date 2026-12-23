@@ -22,6 +22,18 @@ export const RATING_DISPLAY_NAMES: Record<string, string> = {
   'karlsruher sc': 'Karlsruher SC',
   'hertha bsc': 'Hertha BSC',
   'vfl bochum': 'VfL Bochum',
+  'brighton': 'Brighton & Hove Albion',
+  'bournemouth': 'AFC Bournemouth',
+  'coventry': 'Coventry City',
+  'nottingham forest': 'Nottingham Forest',
+  'leeds': 'Leeds United',
+  'ipswich': 'Ipswich Town',
+  'hull': 'Hull City',
+  'sunderland': 'Sunderland',
+  'tottenham': 'Tottenham Hotspur',
+  'newcastle': 'Newcastle United',
+  'manchester united': 'Manchester United',
+  'manchester city': 'Manchester City',
 };
 
 /**
