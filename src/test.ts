@@ -26,6 +26,7 @@ import { resolveBet } from './settlement';
 import { devigThreeWay, validateThreeWayOdds } from './market';
 import { runBacktest, SAMPLE_HISTORICAL_MATCHES } from './backtest';
 import { app } from './index';
+import { nextKickoff, reanchorShelfFixtures, buildShelfFixtures } from './fixtures';
 
 async function runTests() {
   console.log('=== Starting Arbiter Soccer Verification Suite ===\n');
@@ -245,6 +246,26 @@ async function runTests() {
   console.log(`  ✓ Backtest on ${backtestResult.totalMatchesAnalyzed} matches: Bets Placed=${backtestResult.betsPlaced}, WinRate=${backtestResult.winRate}%, NetProfit=$${backtestResult.netProfit}, MaxDD=${backtestResult.maxDrawdownPercent}%, Brier=${backtestResult.brierScore}`);
 
   // Test 8: End-to-End HTTP Endpoints
+  // Test 10b: Rolling shelf schedule
+  console.log('Test 10b: Verifying shelf schedule rolls forward with the clock...');
+  {
+    const slot = { day: 6, hourUTC: 15 };
+    const beforeSlot = new Date('2026-12-26T14:00:00Z'); // Saturday, one hour before kickoff
+    const afterSlot = new Date('2026-12-26T16:00:00Z');  // Saturday, one hour after kickoff
+    const atSlot = nextKickoff(slot, beforeSlot);
+    assert(atSlot.toISOString() === '2026-12-26T15:00:00.000Z', `Expected today's slot, got ${atSlot.toISOString()}`);
+    const rolled = nextKickoff(slot, afterSlot);
+    assert(rolled.toISOString() === '2027-01-02T15:00:00.000Z', `Expected next week's slot, got ${rolled.toISOString()}`);
+
+    const fixtures = buildShelfFixtures(beforeSlot);
+    assert(fixtures.every((f) => !f.kickoffDate || Date.parse(f.kickoffDate) > beforeSlot.getTime()), 'Built shelf must be entirely upcoming');
+    const map = new Map(fixtures.map((f) => [String(f.fixtureId), f]));
+    const moved = reanchorShelfFixtures(map, afterSlot);
+    assert(moved > 0, 'Fixtures whose slot just passed must be re-anchored');
+    assert(Array.from(map.values()).every((f) => Date.parse(f.kickoffDate) > afterSlot.getTime()), 'Re-anchored shelf must be entirely upcoming');
+    console.log(`  ✓ Rolling shelf: ${moved} fixture(s) moved to their next weekly slot, all kickoffs upcoming`);
+  }
+
   console.log('\nTest 11: Running live HTTP requests against local Express API server...');
   const testPort = 3999;
   const server = app.listen(testPort);
@@ -295,8 +316,22 @@ async function runTests() {
     // GET /matches/predictions (All multi-market predictions)
     const allPredictionsRes = await fetchJson('/matches/predictions');
     assert(allPredictionsRes.status === 200 && allPredictionsRes.data.total >= 2, 'GET /matches/predictions failed');
-    assert(allPredictionsRes.data.predictions[0].prediction.doubleChance, 'Multi-market double chance prediction must be present');
-    console.log(`  ✓ GET /matches/predictions returned multi-market projections for ${allPredictionsRes.data.total} fixtures`);
+    const soccerPred = allPredictionsRes.data.predictions.find((p: any) => p.sport === 'soccer');
+    assert(soccerPred && soccerPred.prediction.doubleChance, 'Multi-market double chance prediction must be present');
+    assert(typeof allPredictionsRes.data.generatedAt === 'string', 'Predictions response must carry generatedAt');
+    const staleKickoffs = allPredictionsRes.data.predictions.filter(
+      (p: any) => p.status === 'scheduled' && Date.parse(p.kickoffDate) <= Date.now(),
+    );
+    assert(staleKickoffs.length === 0, `Scheduled fixtures must have future kickoffs, found ${staleKickoffs.length} stale`);
+    const epl = allPredictionsRes.data.predictions.filter((p: any) => p.league === 'Premier League');
+    assert(epl.length >= 5, `Expected at least 5 Premier League fixtures, got ${epl.length}`);
+    assert(epl.every((p: any) => p.country === 'England' && p.sport === 'soccer'), 'Premier League fixtures must be English soccer');
+    console.log(`  ✓ GET /matches/predictions returned multi-market projections for ${allPredictionsRes.data.total} fixtures (${epl.length} Premier League, all kickoffs upcoming)`);
+
+    // GET /matches/refresh — the endpoint a scheduler (or the background loop) calls
+    const refreshRes = await fetchJson('/matches/refresh');
+    assert(refreshRes.status === 200 && refreshRes.data.refreshed === true, 'GET /matches/refresh failed');
+    console.log(`  ✓ GET /matches/refresh ran (${refreshRes.data.fixturesMoved} rescheduled, sync=${refreshRes.data.sync?.source})`);
 
     // POST /matches/1/odds
     const updateOdds = await fetchJson('/matches/1/odds', {

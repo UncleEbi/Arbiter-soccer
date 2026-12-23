@@ -74,13 +74,29 @@ function persistState(): void {
 
 export type { TeamLineupInfo, MatchStatsInfo, MatchData } from './fixtures';
 export { DEFAULT_SHELF_FIXTURES } from './fixtures';
-import { MatchData, DEFAULT_SHELF_FIXTURES } from './fixtures';
+import { MatchData, DEFAULT_SHELF_FIXTURES, reanchorShelfFixtures } from './fixtures';
 
 // Local-first shelf repository initialized from default benchmark fixtures
 const matches: Map<string, MatchData> = new Map(
   DEFAULT_SHELF_FIXTURES.map((m) => [String(m.fixtureId), m])
 );
 const feedManager = new LiveFeedManager(matches);
+
+// The shelf schedule rolls with the clock: any scheduled fixture whose kickoff
+// has passed moves to its next weekly slot. Calling this before every read
+// means predictions are fresh even on a stateless host with no timers, and the
+// background loop below keeps the long-running server current with no visitors.
+function refreshShelf(now: Date = new Date()): { moved: number; at: string } {
+  const moved = reanchorShelfFixtures(matches, now);
+  return { moved, at: now.toISOString() };
+}
+
+function shelfSorted(): MatchData[] {
+  refreshShelf();
+  return Array.from(matches.values()).sort(
+    (a, b) => Date.parse(a.kickoffDate) - Date.parse(b.kickoffDate) || a.fixtureId - b.fixtureId,
+  );
+}
 
 // Compute prediction based on sport and country context
 export function computeMatchPrediction(match: MatchData): any {
@@ -175,7 +191,7 @@ app.get('/matches/upcoming', (req: Request, res: Response) => {
     const sportFilter = req.query.sport as string | undefined;
     const countryFilter = req.query.country as string | undefined;
 
-    let list = Array.from(matches.values());
+    let list = shelfSorted();
     if (sportFilter && sportFilter !== 'all') {
       list = list.filter((m) => m.sport.toLowerCase() === sportFilter.toLowerCase());
     }
@@ -183,7 +199,8 @@ app.get('/matches/upcoming', (req: Request, res: Response) => {
       list = list.filter((m) => m.country.toLowerCase() === countryFilter.toLowerCase());
     }
 
-    res.json({ matches: list });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ generatedAt: new Date().toISOString(), matches: list });
   } catch (error) {
     const errMessage = error instanceof Error ? error.message : String(error);
     console.error('Error fetching matches:', errMessage);
@@ -191,8 +208,30 @@ app.get('/matches/upcoming', (req: Request, res: Response) => {
   }
 });
 
+// Refresh the shelf now: roll past kickoffs forward and run a feed sync.
+// Vercel's cron calls this GET without a visitor; the local server also calls
+// the same logic on a timer.
+app.get('/matches/refresh', async (_req: Request, res: Response) => {
+  try {
+    const { moved, at } = refreshShelf();
+    const sync = await feedManager.sync();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      refreshed: true,
+      at,
+      fixturesMoved: moved,
+      sync,
+      total: matches.size,
+    });
+  } catch (error) {
+    const errMessage = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ refreshed: false, error: errMessage });
+  }
+});
+
 // Get match prediction endpoint
 app.get('/matches/:fixtureId/prediction', async (req: Request, res: Response) => {
+  refreshShelf();
   const fixtureId = req.params.fixtureId as string;
   const match = matches.get(fixtureId);
 
@@ -246,7 +285,7 @@ app.get('/matches/predictions', (req: Request, res: Response) => {
   const sportFilter = req.query.sport as string | undefined;
   const countryFilter = req.query.country as string | undefined;
 
-  let list = Array.from(matches.values());
+  let list = shelfSorted();
   if (sportFilter && sportFilter !== 'all') {
     list = list.filter((m) => m.sport.toLowerCase() === sportFilter.toLowerCase());
   }
@@ -270,14 +309,18 @@ app.get('/matches/predictions', (req: Request, res: Response) => {
     prediction: computeMatchPrediction(m),
   }));
 
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     total: allPredictions.length,
+    generatedAt: new Date().toISOString(),
     predictions: allPredictions,
   });
 });
 
 // Scan upcoming matches with odds for value opportunities
 app.get('/matches/value-bets', (req: Request, res: Response) => {
+  refreshShelf();
+  res.setHeader('Cache-Control', 'no-store');
   const bankroll = req.query.bankroll ? parseFloat(req.query.bankroll as string) : journal.getBankroll();
   const minEdge = req.query.minEdge ? parseFloat(req.query.minEdge as string) : 1.0;
 
@@ -637,10 +680,22 @@ if (fs.existsSync(clientBuildPath)) {
 
 // Only start listening if this file is executed directly
 let server: import('http').Server | null = null;
+let shelfTimer: NodeJS.Timeout | null = null;
 if (require.main === module) {
   server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Sports Prediction & Analytics API running on port ${PORT}`);
   });
+
+  // Refresh predictions in the background even when nobody has the app open:
+  // roll the schedule forward and advance the feed. unref() keeps the timer
+  // from holding a short-lived process (tests) alive.
+  shelfTimer = setInterval(() => {
+    const { moved } = refreshShelf();
+    feedManager.sync()
+      .then(() => { if (moved > 0) persistState(); })
+      .catch((err) => console.error('[shelf] background refresh failed:', err instanceof Error ? err.message : err));
+  }, 60_000);
+  shelfTimer.unref();
 }
 
-export { app, server, matches, journal, feedManager, dynamicRatingEngine, calibrationTracker };
+export { app, server, shelfTimer, matches, journal, feedManager, dynamicRatingEngine, calibrationTracker };

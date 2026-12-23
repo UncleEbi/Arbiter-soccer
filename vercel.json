@@ -4,6 +4,15 @@
   "buildCommand": "npm run build && npm --prefix client install --no-audit --no-fund && npm --prefix client run build",
   "outputDirectory": "client/build",
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api" }
+    {
+      "source": "/api/(.*)",
+      "destination": "/api"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/matches/refresh",
+      "schedule": "0 5 * * *"
+    }
   ]
 }

@@ -19,13 +19,26 @@ export default function Slate({
   onChanged: () => void;
 }) {
   const [sport, setSport] = useState<Sport | 'all'>('all');
+  const [league, setLeague] = useState<string>('all');
   const [selected, setSelected] = useState<number | null>(null);
   const [placed, setPlaced] = useState<string | null>(null);
 
+  const leagues = useMemo(
+    () => Array.from(new Set(rows.map((r) => r.league))).sort((a, b) => a.localeCompare(b)),
+    [rows],
+  );
+
+  // A league belongs to one sport, so switching sport must drop a stale league filter.
+  useEffect(() => {
+    if (league !== 'all' && !leagues.includes(league)) setLeague('all');
+  }, [league, leagues]);
+
   const visible = useMemo(() => {
-    const filtered = rows.filter((r) => sport === 'all' || r.sport === sport);
+    const filtered = rows.filter(
+      (r) => (sport === 'all' || r.sport === sport) && (league === 'all' || r.league === league),
+    );
     return [...filtered].sort((a, b) => +new Date(a.kickoffDate) - +new Date(b.kickoffDate));
-  }, [rows, sport]);
+  }, [rows, sport, league]);
 
   useEffect(() => {
     if (visible.length === 0) {
@@ -55,7 +68,9 @@ export default function Slate({
       <div className="page-head">
         <div>
           <div className="page-kicker">Match slate</div>
-          <h1 className="page-title">{visible.length} fixtures</h1>
+          <h1 className="page-title">
+            {visible.length} {league === 'all' ? 'fixtures' : league}
+          </h1>
         </div>
         <div className="legend">
           <span><i className="swatch" style={{ background: 'var(--model)' }} /> model</span>
@@ -76,6 +91,18 @@ export default function Slate({
             </button>
           ) : null,
         )}
+        <select
+          className="field small"
+          aria-label="League"
+          value={league}
+          onChange={(e) => setLeague(e.target.value)}
+          style={{ marginLeft: 'auto' }}
+        >
+          <option value="all">All leagues ({rows.length})</option>
+          {leagues.map((l) => (
+            <option key={l} value={l}>{l}</option>
+          ))}
+        </select>
       </div>
 
       {placed && (

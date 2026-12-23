@@ -46,18 +46,20 @@ export default function App() {
   const [edges, setEdges] = useState<ValueOpportunity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       setError(null);
       const [pred, stats, vals] = await Promise.all([
-        api.get<{ total: number; predictions: PredictionRow[] }>('/matches/predictions'),
+        api.get<{ total: number; generatedAt?: string; predictions: PredictionRow[] }>('/matches/predictions'),
         api.get<JournalStats>('/journal/stats'),
         api.get<{ opportunities: ValueOpportunity[] }>('/matches/value-bets'),
       ]);
       // Guard the shapes: a malformed or unexpected payload must degrade to an
       // empty view rather than crashing on the first render.
       setRows(Array.isArray(pred?.predictions) ? pred.predictions : []);
+      setUpdatedAt(typeof pred?.generatedAt === 'string' ? pred.generatedAt : new Date().toISOString());
       setJournal(stats && typeof stats === 'object' ? stats : null);
       setEdges(Array.isArray(vals?.opportunities) ? vals.opportunities : []);
     } catch (e) {
@@ -104,7 +106,9 @@ export default function App() {
         <span className="topbar-spacer" />
         <span className="small muted" style={{ display: 'flex', alignItems: 'center' }}>
           <span className={`live-dot ${error ? 'off' : ''}`} />
-          {error ? 'API offline' : `${upcoming} fixtures · ${edges.length} with edge`}
+          {error
+            ? 'API offline'
+            : `${upcoming} fixtures · ${edges.length} with edge${updatedAt ? ` · updated ${new Date(updatedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : ''}`}
         </span>
         <div className="bankroll-chip">
           <span className="label">Bankroll</span>

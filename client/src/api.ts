@@ -19,6 +19,8 @@ function looksLikeJson(res: Response): boolean {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
+    // Predictions roll with the clock; a cached copy would look stale.
+    cache: 'no-store',
     ...init,
     headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
   });
