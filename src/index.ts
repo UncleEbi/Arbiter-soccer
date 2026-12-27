@@ -38,6 +38,7 @@ import { LiveFeedManager, FeedStatus } from './liveIngestion';
 import { resolveBet } from './settlement';
 import { devigThreeWay, validateThreeWayOdds } from './market';
 import { Persistence, isPersistenceDisabled } from './persistence';
+import { adaptiveLearningEngine } from './adaptiveLearning';
 
 const app = express();
 const PORT = parseInt(process.env.PORT ?? '5000', 10);
@@ -62,6 +63,7 @@ if (restored) {
   if (restored.journal) journal.restore(restored.journal);
   if (restored.ratings) dynamicRatingEngine.restore(restored.ratings);
   if (restored.calibration) calibrationTracker.restore(restored.calibration);
+  if (restored.learning) adaptiveLearningEngine.restore(restored.learning);
 }
 
 /** Persist the mutable stores. Coalesced, so bursts cost one write. */
@@ -70,6 +72,7 @@ function persistState(): void {
     journal: journal.snapshot(),
     ratings: dynamicRatingEngine.snapshot(),
     calibration: calibrationTracker.snapshot(),
+    learning: adaptiveLearningEngine.snapshot(),
   });
 }
 
@@ -177,8 +180,10 @@ async function ensureLiveFixtures(force = false): Promise<void> {
   return liveInflight;
 }
 
-// Compute prediction based on sport and country context
-export function computeMatchPrediction(match: MatchData): any {
+// Compute prediction based on sport and country context.
+// `applyLearning: false` returns the raw model view (used when recording results
+// so the adaptive learner always compares raw probabilities to outcomes).
+export function computeMatchPrediction(match: MatchData, options: { applyLearning?: boolean } = {}): any {
   const s = match.sportSpecificStats || {};
   switch (match.sport) {
     case 'basketball':
@@ -214,7 +219,16 @@ export function computeMatchPrediction(match: MatchData): any {
       );
     default:
       const lineupMod = deriveLineupModifier(match);
-      return predictPoissonDC(match.homeTeam, match.awayTeam, dynamicRatingEngine.getAsMap(), match.liveStats, lineupMod);
+      const adjustments = options.applyLearning === false ? undefined : adaptiveLearningEngine.getAdjustments();
+      return predictPoissonDC(
+        match.homeTeam,
+        match.awayTeam,
+        dynamicRatingEngine.getAsMap(),
+        match.liveStats,
+        lineupMod,
+        -0.13,
+        adjustments
+      );
   }
 }
 
@@ -558,9 +572,14 @@ app.post('/matches/:fixtureId/result', async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'homeGoals and awayGoals are required' });
   }
 
+  const alreadyFinished = match.status === 'finished';
+
   match.homeGoals = Number(homeGoals);
   match.awayGoals = Number(awayGoals);
   match.status = 'finished';
+  // A settled match is scored against its pre-match prediction, not against an
+  // in-play state left over from a live-stats update.
+  match.liveStats = undefined;
 
   let actualOutcome: 'Home Win' | 'Draw' | 'Away Win';
   if (match.homeGoals > match.awayGoals) actualOutcome = 'Home Win';
@@ -586,6 +605,7 @@ app.post('/matches/:fixtureId/result', async (req: Request, res: Response) => {
   if (pendingBets.length > 0) persistState();
 
   const prediction = computeMatchPrediction(match);
+  const rawPrediction = computeMatchPrediction(match, { applyLearning: false });
 
   // Update Dynamic Bayesian Ratings
   const ratingUpdates = dynamicRatingEngine.updateFromMatch(
@@ -597,8 +617,10 @@ app.post('/matches/:fixtureId/result', async (req: Request, res: Response) => {
     match.sport
   );
 
-  // Record Calibration event
-  if (prediction.outcomeProbabilities) {
+  // Learn from the result: record calibration and per-market adaptive samples.
+  // Skipped when a result is re-posted for an already finished match.
+  let learningRecorded = 0;
+  if (!alreadyFinished && prediction.outcomeProbabilities) {
     calibrationTracker.recordPrediction({
       sport: match.sport,
       match: `${match.homeTeam} vs ${match.awayTeam}`,
@@ -606,7 +628,16 @@ app.post('/matches/:fixtureId/result', async (req: Request, res: Response) => {
       predictedProb: prediction.outcomeProbabilities.homeWin,
       actualOutcome: actualOutcome === 'Home Win',
     });
+    learningRecorded = adaptiveLearningEngine.recordResult({
+      sport: match.sport,
+      prediction: rawPrediction,
+      homeGoals: match.homeGoals,
+      awayGoals: match.awayGoals,
+    }).length;
   }
+
+  // Always persist: ratings, calibration and learned corrections changed.
+  persistState();
 
   res.json({
     fixtureId: match.fixtureId,
@@ -616,6 +647,8 @@ app.post('/matches/:fixtureId/result', async (req: Request, res: Response) => {
     actualOutcome,
     prediction,
     ratingUpdates,
+    learningRecorded,
+    learningAdjustments: adaptiveLearningEngine.getAdjustments(),
     settledBetsCount: settledBets.length,
     settlementNotes,
     bankrollAfter: journal.getBankroll(),
@@ -699,6 +732,12 @@ app.get('/ratings/teams/:teamName/history', (req: Request, res: Response) => {
   res.json({ team: team.team, sport: team.sport, history: team.history, currentRating: team });
 });
 
+// ==================== ADAPTIVE LEARNING ====================
+// Per-market hit rates from settled results and the correction applied next.
+app.get('/learning/status', (_req: Request, res: Response) => {
+  res.json(adaptiveLearningEngine.getStatus());
+});
+
 // ==================== OPTION 4: MODEL CALIBRATION & RELIABILITY ====================
 app.get('/calibration/metrics', (req: Request, res: Response) => {
   const sport = req.query.sport as SportType | undefined;
@@ -767,6 +806,7 @@ if (fs.existsSync(clientBuildPath)) {
       req.path.startsWith('/api/feed') ||
       req.path.startsWith('/ratings') ||
       req.path.startsWith('/calibration') ||
+      req.path.startsWith('/learning') ||
       req.path.startsWith('/digest') ||
       req.path.startsWith('/export')
     ) {
@@ -819,4 +859,4 @@ if (require.main === module) {
   shelfTimer.unref();
 }
 
-export { app, server, shelfTimer, matches, journal, feedManager, dynamicRatingEngine, calibrationTracker, ensureLiveFixtures, liveState };
+export { app, server, shelfTimer, matches, journal, feedManager, dynamicRatingEngine, calibrationTracker, ensureLiveFixtures, liveState, adaptiveLearningEngine };

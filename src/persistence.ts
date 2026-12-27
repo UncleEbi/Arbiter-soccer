@@ -23,6 +23,7 @@ interface StateFile {
   journal?: unknown;
   ratings?: unknown;
   calibration?: unknown;
+  learning?: unknown;
 }
 
 export class Persistence {

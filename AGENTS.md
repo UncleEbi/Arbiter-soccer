@@ -22,6 +22,10 @@ Sports prediction app focused on consistent profitability through value identifi
   - Dixon-Coles attack/defence ratings with Bayesian MAP stochastic gradient parameter updates on post-match result.
   - Tracks rating progression history and form trends (improving/declining/stable) for 39+ teams across sports.
   - Endpoints: `GET /ratings/teams`, `GET /ratings/teams/:team/history`.
+- `src/adaptiveLearning.ts`: Adaptive Learning Engine:
+  - Tracks per-market hits and misses from settled results: 1X2 (home/draw/away), Over 1.5/2.5/3.5, BTTS (Go-Go).
+  - Turns a repeated gap between predicted average and actual hit rate into a damped logit shift, applied to future predictions for that market (min 5 results, last 60 per market, persisted).
+  - Endpoints: `GET /learning/status`. `POST /matches/:fixtureId/result` feeds the learner with the raw pre-match prediction.
 - `src/calibration.ts`: Model Calibration & Statistical Reliability Engine:
   - Calculates Brier Score, Brier Skill Score, Expected Calibration Error (ECE %), Max Calibration Error (MCE %), Log-Loss, and 10-decile Reliability Curve bins.
   - Endpoints: `GET /calibration/metrics`, `GET /calibration/records`, `POST /calibration/record`.

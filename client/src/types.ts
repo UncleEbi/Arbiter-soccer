@@ -212,6 +212,25 @@ export interface CalibrationMetrics {
   bySport: Record<string, { count: number; brierScore: number; ece: number }>;
 }
 
+export interface MarketLearningStatus {
+  market: string;
+  label: string;
+  samples: number;
+  hits: number;
+  misses: number;
+  predictedAvg: number;
+  actualRate: number;
+  bias: number;
+  adjustment: number;
+  shiftAt50: number;
+}
+
+export interface LearningStatus {
+  totalSamples: number;
+  ready: boolean;
+  markets: MarketLearningStatus[];
+}
+
 export interface Bet {
   id: string;
   fixtureId: number;

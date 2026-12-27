@@ -27,6 +27,7 @@ import { BankrollJournal } from './journal';
 import { resolveBet } from './settlement';
 import { devigThreeWay, validateThreeWayOdds } from './market';
 import { runBacktest, SAMPLE_HISTORICAL_MATCHES } from './backtest';
+import { AdaptiveLearningEngine } from './adaptiveLearning';
 import { app } from './index';
 import { nextKickoff, reanchorShelfFixtures, buildShelfFixtures } from './fixtures';
 import { americanToDecimal, parseEspnEvent, extractFixtures, monthsInHorizon } from './realFixtures';
@@ -248,6 +249,47 @@ async function runTests() {
   assert(backtestResult.brierScore > 0 && backtestResult.brierScore < 1, 'Brier score must be within [0, 1]');
   console.log(`  ✓ Backtest on ${backtestResult.totalMatchesAnalyzed} matches: Bets Placed=${backtestResult.betsPlaced}, WinRate=${backtestResult.winRate}%, NetProfit=$${backtestResult.netProfit}, MaxDD=${backtestResult.maxDrawdownPercent}%, Brier=${backtestResult.brierScore}`);
 
+  // Test 10b: Adaptive learning from failed market predictions
+  console.log('Test 10b: Verifying adaptive learning corrects failed Over 1.5, BTTS and straight-win calls...');
+  {
+    const learner = new AdaptiveLearningEngine();
+    const rawBase = predictPoissonDC('Manchester City', 'Aston Villa');
+    // A run of 0-1 results: the home-win, Over 1.5 and BTTS (Go-Go) calls all fail.
+    for (let i = 0; i < 12; i++) {
+      learner.recordResult({ sport: 'soccer', prediction: rawBase, homeGoals: 0, awayGoals: 1 });
+    }
+    const adj = learner.getAdjustments();
+    assert(adj.over15! < 0, 'Over 1.5 misses must produce a downward correction');
+    assert(adj.bttsYes! < 0, 'BTTS misses must produce a downward correction');
+    assert(adj.homeWin! < 0, 'Home-win misses must produce a downward correction');
+    assert((adj.awayWin ?? 0) > 0, 'Repeated away wins must raise the away-win probability');
+
+    const adjusted = predictPoissonDC('Manchester City', 'Aston Villa', undefined, undefined, undefined, undefined, adj);
+    assert(adjusted.totals.over15 < rawBase.totals.over15, 'Corrected Over 1.5 must be lower than the raw call');
+    assert(adjusted.btts.yes < rawBase.btts.yes, 'Corrected BTTS Yes must be lower than the raw call');
+    assert(adjusted.outcomeProbabilities.homeWin < rawBase.outcomeProbabilities.homeWin, 'Corrected home win must be lower than the raw call');
+    const adjSum = adjusted.outcomeProbabilities.homeWin + adjusted.outcomeProbabilities.draw + adjusted.outcomeProbabilities.awayWin;
+    assert(Math.abs(adjSum - 100) < 0.5, `Corrected 1X2 must still sum to 100, got ${adjSum}`);
+    assert(Math.abs(adjusted.totals.over15 + adjusted.totals.under15 - 100) < 0.11, 'Corrected totals must still complement to 100');
+
+    const status = learner.getStatus();
+    const over15 = status.markets.find((m) => m.market === 'over15')!;
+    assert(over15.samples === 12 && over15.misses === 12, 'Status must count settled Over 1.5 samples and misses');
+    assert(status.ready === true, 'Learner must report ready once a market has enough samples');
+
+    // A small sample must not swing the correction.
+    const light = new AdaptiveLearningEngine();
+    light.recordResult({ sport: 'soccer', prediction: rawBase, homeGoals: 0, awayGoals: 0 });
+    assert(light.getAdjustments().over15 === 0, 'A single miss must not trigger a correction');
+
+    // Snapshot / restore keeps learned corrections across restarts.
+    const restored = new AdaptiveLearningEngine();
+    restored.restore(learner.snapshot());
+    assert(restored.getAdjustments().over15 === adj.over15, 'Restored learner must give the same correction');
+
+    console.log(`  ✓ Over 1.5 ${rawBase.totals.over15}% → ${adjusted.totals.over15}%, BTTS ${rawBase.btts.yes}% → ${adjusted.btts.yes}%, home win ${rawBase.outcomeProbabilities.homeWin}% → ${adjusted.outcomeProbabilities.homeWin}%`);
+  }
+
   // Test 8: End-to-End HTTP Endpoints
   // Test 10b: Rolling shelf schedule
   console.log('Test 10b: Verifying shelf schedule rolls forward with the clock...');
@@ -461,7 +503,23 @@ async function runTests() {
       body: { homeGoals: 2, awayGoals: 1 },
     });
     assert(resultRes.status === 200 && resultRes.data.settledBetsCount >= 1, 'POST /matches/1/result auto-settle failed');
-    console.log(`  ✓ POST /matches/1/result settled bet with score 2-1 (Bankroll: $${resultRes.data.bankrollAfter})`);
+    assert(resultRes.data.learningRecorded >= 4, 'Result must feed the adaptive learner');
+    console.log(`  ✓ POST /matches/1/result settled bet with score 2-1 (Bankroll: $${resultRes.data.bankrollAfter}, learning samples: ${resultRes.data.learningRecorded})`);
+
+    // Adaptive learning status endpoint
+    const learningRes = await fetchJson('/learning/status');
+    assert(learningRes.status === 200 && learningRes.data.totalSamples >= 4, 'GET /learning/status failed');
+    const markets = learningRes.data.markets as Array<{ market: string; samples: number }>;
+    const over15Status = markets.find((m) => m.market === 'over15');
+    assert(!!over15Status && over15Status.samples >= 1, 'Learning status must report Over 1.5 tracking');
+    console.log('  ✓ GET /learning/status reports per-market hit rates and corrections');
+
+    // Re-posting a finished result must not record the same samples twice.
+    const repeatResult = await fetchJson('/matches/1/result', {
+      method: 'POST',
+      body: { homeGoals: 2, awayGoals: 1 },
+    });
+    assert(repeatResult.data.learningRecorded === 0, 'Repeat result must not feed the learner twice');
 
     // GET /journal/stats
     const journalStats = await fetchJson('/journal/stats');

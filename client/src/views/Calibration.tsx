@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { CalibrationMetrics, Sport } from '../types';
+import type { CalibrationMetrics, LearningStatus, Sport } from '../types';
 import { api } from '../api';
 import { Empty, Loading, SectionTitle, Stat } from '../ui';
 
@@ -8,6 +8,7 @@ const GAP = { 'well-calibrated': 'var(--model)', overconfident: 'var(--danger)',
 
 export default function Calibration() {
   const [data, setData] = useState<CalibrationMetrics | null>(null);
+  const [learning, setLearning] = useState<LearningStatus | null>(null);
   const [sport, setSport] = useState<Sport | 'all'>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -20,6 +21,13 @@ export default function Calibration() {
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
   }, [sport]);
+
+  useEffect(() => {
+    api
+      .get<LearningStatus>('/learning/status')
+      .then(setLearning)
+      .catch(() => setLearning(null));
+  }, []);
 
   const maxSamples = data ? Math.max(1, ...data.bins.map((b) => b.sampleCount)) : 1;
 
@@ -93,6 +101,49 @@ export default function Calibration() {
                 <span className="tiny mono" style={{ textAlign: 'right' }}>{b.sampleCount}</span>
               </div>
             ))}
+          </div>
+
+          <SectionTitle>Adaptive learning — corrections from settled results</SectionTitle>
+          <div className="card" style={{ padding: 0 }}>
+            {!learning || learning.markets.every((m) => m.samples === 0) ? (
+              <p className="tiny faint" style={{ padding: 12 }}>
+                No settled results yet. Each recorded result teaches the model where its
+                Over 1.5, Go-Go (BTTS) and straight-win calls were wrong.
+              </p>
+            ) : (
+              <div className="tbl-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Market</th>
+                      <th className="num-cell">Results</th>
+                      <th className="num-cell">Misses</th>
+                      <th className="num-cell">Predicted</th>
+                      <th className="num-cell">Actual</th>
+                      <th className="num-cell">Correction</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {learning.markets.map((m) => (
+                      <tr key={m.market}>
+                        <td>{m.label}</td>
+                        <td className="num-cell">{m.samples}</td>
+                        <td className="num-cell">{m.misses}</td>
+                        <td className="num-cell">{m.samples > 0 ? `${m.predictedAvg.toFixed(0)}%` : '—'}</td>
+                        <td className="num-cell">{m.samples > 0 ? `${m.actualRate.toFixed(0)}%` : '—'}</td>
+                        <td className="num-cell" style={{ color: m.shiftAt50 === 0 ? 'var(--ink-faint)' : m.shiftAt50 > 0 ? 'var(--model)' : 'var(--danger)' }}>
+                          {m.samples === 0 || m.shiftAt50 === 0 ? 'none' : `${m.shiftAt50 > 0 ? '+' : ''}${m.shiftAt50.toFixed(1)} pts`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="tiny faint" style={{ padding: '8px 12px' }}>
+                  Correction is the change applied to new predictions at a 50% probability, learned
+                  from the last 60 settled results per market. A correction appears after 5 results.
+                </p>
+              </div>
+            )}
           </div>
 
           <SectionTitle>By sport</SectionTitle>
