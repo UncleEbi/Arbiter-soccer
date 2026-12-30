@@ -25,7 +25,8 @@ Sports prediction app focused on consistent profitability through value identifi
 - `src/adaptiveLearning.ts`: Adaptive Learning Engine:
   - Tracks per-market hits and misses from settled results: 1X2 (home/draw/away), Over 1.5/2.5/3.5, BTTS (Go-Go).
   - Turns a repeated gap between predicted average and actual hit rate into a damped logit shift, applied to future predictions for that market (min 5 results, last 60 per market, persisted).
-  - Endpoints: `GET /learning/status`. `POST /matches/:fixtureId/result` feeds the learner with the raw pre-match prediction.
+  - Endpoints: `GET /learning/status`, `GET /learning/backtest`. `POST /matches/:fixtureId/result` feeds the learner with the raw pre-match prediction.
+  - The settled-match history is persisted (last 400 matches) and replayed walk-forward by `/learning/backtest`: each match is scored with only earlier results learned, then teaches the learner. It returns raw vs corrected hit rate and Brier for Over 1.5, BTTS (Go-Go) and straight wins (1X2 pick, Brier averaged over the three outcomes), plus every learned market.
 - `src/calibration.ts`: Model Calibration & Statistical Reliability Engine:
   - Calculates Brier Score, Brier Skill Score, Expected Calibration Error (ECE %), Max Calibration Error (MCE %), Log-Loss, and 10-decile Reliability Curve bins.
   - Endpoints: `GET /calibration/metrics`, `GET /calibration/records`, `POST /calibration/record`.
@@ -50,6 +51,7 @@ Sports prediction app focused on consistent profitability through value identifi
   (cross-sport comparison), Edges, Ratings, Calibration, Brief, Feeds. Shared primitives in
   `client/src/ui.tsx`, API types in `client/src/types.ts`.
   - Client dev/build: `npm run dev` / `npm run build` (Vite, outDir `client/build`).
+  - PWA: `client/public/manifest.json` (standalone, dark theme, 192/512 any + maskable icons) and `client/src/main.tsx` register `/sw.js`. A Vite plugin in `client/vite.config.mts` serves a pass-through worker in dev and emits a precached, versioned `sw.js` in the build. Navigations are network-first with an `/index.html` offline fallback; hashed assets are cache-first; `/api*` always goes to the network. iOS meta tags live in `client/index.html`.
   - `client/preview.sh` starts the API on 5000 then Vite on `$PORT`, proxying `/api-server` → 5000.
   - In dev the client calls `/api-server/...`; in production it calls same-origin paths served by
     Express, which serves `client/build`.

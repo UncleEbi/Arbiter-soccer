@@ -738,6 +738,11 @@ app.get('/learning/status', (_req: Request, res: Response) => {
   res.json(adaptiveLearningEngine.getStatus());
 });
 
+// Walk-forward replay: raw vs corrected hit rates and Brier on settled results.
+app.get('/learning/backtest', (_req: Request, res: Response) => {
+  res.json(adaptiveLearningEngine.evaluateBacktest());
+});
+
 // ==================== OPTION 4: MODEL CALIBRATION & RELIABILITY ====================
 app.get('/calibration/metrics', (req: Request, res: Response) => {
   const sport = req.query.sport as SportType | undefined;
@@ -795,7 +800,17 @@ app.post('/export/webhook', async (req: Request, res: Response) => {
 // Serve static client production build if available
 const clientBuildPath = path.resolve(__dirname, '../client/build');
 if (fs.existsSync(clientBuildPath)) {
-  app.use(express.static(clientBuildPath));
+  app.use(
+    express.static(clientBuildPath, {
+      setHeaders: (res, filePath) => {
+        // The browser must revalidate the manifest and service worker so new
+        // deploys install promptly instead of running on a stale cache.
+        if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.json')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
+    }),
+  );
   app.use((req: Request, res: Response, next) => {
     if (
       req.path.startsWith('/matches') ||

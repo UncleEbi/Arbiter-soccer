@@ -288,6 +288,35 @@ async function runTests() {
     assert(restored.getAdjustments().over15 === adj.over15, 'Restored learner must give the same correction');
 
     console.log(`  ✓ Over 1.5 ${rawBase.totals.over15}% → ${adjusted.totals.over15}%, BTTS ${rawBase.btts.yes}% → ${adjusted.btts.yes}%, home win ${rawBase.outcomeProbabilities.homeWin}% → ${adjusted.outcomeProbabilities.homeWin}%`);
+
+    // Walk-forward replay: corrected calls must beat the raw model on the same results.
+    const replayEngine = new AdaptiveLearningEngine();
+    const replayPred = {
+      outcomeProbabilities: { homeWin: 45, draw: 25, awayWin: 30 },
+      totals: { over15: 60, over25: 40, over35: 20 },
+      btts: { yes: 55, no: 45 },
+    } as unknown as Parameters<AdaptiveLearningEngine['recordResult']>[0]['prediction'];
+    for (let i = 0; i < 12; i++) {
+      replayEngine.recordResult({ sport: 'soccer', prediction: replayPred, homeGoals: 0, awayGoals: 1 });
+    }
+    const replay = replayEngine.evaluateBacktest();
+    const byKey = Object.fromEntries(replay.summary.map((s) => [s.key, s]));
+    assert(replay.matches === 12, `Replay must score all 12 settled matches, got ${replay.matches}`);
+    assert(byKey.straightWin.correctedHitRate > byKey.straightWin.rawHitRate, 'Replay must show straight-win hit rate beats raw');
+    assert(byKey.over15.correctedHitRate > byKey.over15.rawHitRate, 'Replay must show Over 1.5 hit rate beats raw');
+    assert(byKey.btts.correctedHitRate > byKey.btts.rawHitRate, 'Replay must show BTTS hit rate beats raw');
+    assert(byKey.straightWin.correctedBrier < byKey.straightWin.rawBrier, 'Replay must lower the straight-win Brier score');
+    assert(byKey.over15.correctedBrier < byKey.over15.rawBrier, 'Replay must lower the Over 1.5 Brier score');
+    assert(byKey.btts.correctedBrier < byKey.btts.rawBrier, 'Replay must lower the BTTS Brier score');
+    const replayRestored = new AdaptiveLearningEngine();
+    replayRestored.restore(replayEngine.snapshot());
+    const replayAgain = replayRestored.evaluateBacktest();
+    assert(replayAgain.matches === 12 && replayAgain.summary[0].rawBrier === replay.summary[0].rawBrier, 'Replay must survive snapshot/restore');
+    console.log(
+      `  ✓ Replay: straight wins ${byKey.straightWin.rawHitRate}% → ${byKey.straightWin.correctedHitRate}% (Brier ${byKey.straightWin.rawBrier} → ${byKey.straightWin.correctedBrier}), ` +
+      `Over 1.5 ${byKey.over15.rawHitRate}% → ${byKey.over15.correctedHitRate}% (Brier ${byKey.over15.rawBrier} → ${byKey.over15.correctedBrier}), ` +
+      `BTTS ${byKey.btts.rawHitRate}% → ${byKey.btts.correctedHitRate}% (Brier ${byKey.btts.rawBrier} → ${byKey.btts.correctedBrier})`,
+    );
   }
 
   // Test 8: End-to-End HTTP Endpoints
@@ -514,6 +543,16 @@ async function runTests() {
     assert(!!over15Status && over15Status.samples >= 1, 'Learning status must report Over 1.5 tracking');
     console.log('  ✓ GET /learning/status reports per-market hit rates and corrections');
 
+    // Learning backtest endpoint: raw vs corrected replay.
+    const learningBacktestRes = await fetchJson('/learning/backtest');
+    assert(learningBacktestRes.status === 200 && learningBacktestRes.data.matches >= 1, 'GET /learning/backtest failed');
+    const btSummary = learningBacktestRes.data.summary as Array<{ key: string; samples: number; rawHitRate: number; correctedHitRate: number; rawBrier: number; correctedBrier: number }>;
+    const btKeys = btSummary.map((s) => s.key);
+    assert(btKeys.includes('over15') && btKeys.includes('btts') && btKeys.includes('straightWin'), 'Backtest must report Over 1.5, BTTS and straight wins');
+    assert(btSummary.every((s) => Number.isFinite(s.rawBrier) && Number.isFinite(s.correctedBrier)), 'Backtest Brier scores must be numbers');
+    assert(learningBacktestRes.data.warmup >= 1, 'Backtest must expose the warmup count');
+    console.log('  ✓ GET /learning/backtest replays settled results and compares raw vs corrected calls');
+
     // Re-posting a finished result must not record the same samples twice.
     const repeatResult = await fetchJson('/matches/1/result', {
       method: 'POST',
@@ -590,6 +629,7 @@ async function runTests() {
         ['/robots.txt', 'text/plain'],
         ['/manifest.json', 'application/json'],
         ['/logo192.png', 'image/png'],
+        ['/sw.js', 'text/javascript'],
       ] as const) {
         const r = await grab(p);
         assert(r.status === 200, `GET ${p} should be served from the build`);
@@ -597,6 +637,15 @@ async function runTests() {
       }
       const manifest = JSON.parse((await grab('/manifest.json')).body);
       assert(manifest.name.includes('Arbiter'), 'Manifest should describe Arbiter, not the CRA sample');
+      assert(manifest.display === 'standalone', 'PWA manifest must use standalone display');
+      assert(manifest.start_url === '/' && manifest.scope === '/', 'PWA manifest must start at the app root');
+      const iconSizes = (manifest.icons as Array<{ sizes: string }>).map((i) => i.sizes);
+      assert(iconSizes.includes('192x192') && iconSizes.includes('512x512'), 'PWA manifest needs 192 and 512 icons');
+      const sw = await grab('/sw.js');
+      assert(sw.body.includes("const CACHE = 'arbiter-shell-"), 'Service worker must version its cache');
+      assert(sw.body.includes('/manifest.json') && sw.body.includes("addEventListener('fetch'"), 'Service worker must precache the shell and handle fetch');
+      const shell = await grab('/');
+      assert(shell.body.includes('rel="manifest"') && shell.body.includes('apple-mobile-web-app-capable'), 'App shell must link the manifest and iOS web-app tags');
 
       // A missing file must 404 rather than returning HTML with a 200, which
       // silently breaks icons, manifests and anything else fetched by URL.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { CalibrationMetrics, LearningStatus, Sport } from '../types';
+import type { CalibrationMetrics, LearningBacktestResult, LearningStatus, Sport } from '../types';
 import { api } from '../api';
 import { Empty, Loading, SectionTitle, Stat } from '../ui';
 
@@ -9,6 +9,7 @@ const GAP = { 'well-calibrated': 'var(--model)', overconfident: 'var(--danger)',
 export default function Calibration() {
   const [data, setData] = useState<CalibrationMetrics | null>(null);
   const [learning, setLearning] = useState<LearningStatus | null>(null);
+  const [backtest, setBacktest] = useState<LearningBacktestResult | null>(null);
   const [sport, setSport] = useState<Sport | 'all'>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +28,10 @@ export default function Calibration() {
       .get<LearningStatus>('/learning/status')
       .then(setLearning)
       .catch(() => setLearning(null));
+    api
+      .get<LearningBacktestResult>('/learning/backtest')
+      .then(setBacktest)
+      .catch(() => setBacktest(null));
   }, []);
 
   const maxSamples = data ? Math.max(1, ...data.bins.map((b) => b.sampleCount)) : 1;
@@ -141,6 +146,57 @@ export default function Calibration() {
                 <p className="tiny faint" style={{ padding: '8px 12px' }}>
                   Correction is the change applied to new predictions at a 50% probability, learned
                   from the last 60 settled results per market. A correction appears after 5 results.
+                </p>
+              </div>
+            )}
+          </div>
+
+          <SectionTitle>Learning backtest — raw vs corrected</SectionTitle>
+          <div className="card" style={{ padding: 0 }}>
+            {!backtest || backtest.matches === 0 ? (
+              <p className="tiny faint" style={{ padding: 12 }}>
+                No settled results yet. Record match results to replay them through the learner
+                and compare the raw and corrected calls.
+              </p>
+            ) : (
+              <div className="tbl-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Market</th>
+                      <th className="num-cell">Results</th>
+                      <th className="num-cell">Raw hit</th>
+                      <th className="num-cell">Corrected hit</th>
+                      <th className="num-cell">Raw Brier</th>
+                      <th className="num-cell">Corrected Brier</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {backtest.summary.map((r) => {
+                      const hitDelta = r.correctedHitRate - r.rawHitRate;
+                      const brierDelta = r.correctedBrier - r.rawBrier;
+                      return (
+                        <tr key={r.key}>
+                          <td>{r.label}</td>
+                          <td className="num-cell">{r.samples}</td>
+                          <td className="num-cell">{r.rawHitRate.toFixed(1)}%</td>
+                          <td className="num-cell" style={{ color: hitDelta > 0 ? 'var(--model)' : hitDelta < 0 ? 'var(--danger)' : undefined }}>
+                            {r.correctedHitRate.toFixed(1)}%
+                          </td>
+                          <td className="num-cell">{r.rawBrier.toFixed(3)}</td>
+                          <td className="num-cell" style={{ color: brierDelta < 0 ? 'var(--model)' : brierDelta > 0 ? 'var(--danger)' : undefined }}>
+                            {r.correctedBrier.toFixed(3)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <p className="tiny faint" style={{ padding: '8px 12px' }}>
+                  Walk-forward replay of {backtest.matches} settled result{backtest.matches === 1 ? '' : 's'}: each match is scored using
+                  only earlier results, then teaches the learner. A hit means the called side matched the result.
+                  Straight wins use the 1X2 pick; their Brier score is averaged over home, draw and away. The first{' '}
+                  {backtest.warmup} results warm up the learner before corrections start. Lower Brier is better.
                 </p>
               </div>
             )}

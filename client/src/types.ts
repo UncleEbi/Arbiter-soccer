@@ -231,6 +231,38 @@ export interface LearningStatus {
   markets: MarketLearningStatus[];
 }
 
+export interface ReplayMarketResult {
+  market: string;
+  label: string;
+  samples: number;
+  rawHitRate: number;
+  correctedHitRate: number;
+  rawBrier: number;
+  correctedBrier: number;
+  rawAvgProb: number;
+  correctedAvgProb: number;
+}
+
+export interface ReplayHeadlineResult {
+  key: string;
+  label: string;
+  samples: number;
+  rawHitRate: number;
+  correctedHitRate: number;
+  rawBrier: number;
+  correctedBrier: number;
+  rawAvgProb: number;
+  correctedAvgProb: number;
+}
+
+export interface LearningBacktestResult {
+  matches: number;
+  ready: boolean;
+  warmup: number;
+  markets: ReplayMarketResult[];
+  summary: ReplayHeadlineResult[];
+}
+
 export interface Bet {
   id: string;
   fixtureId: number;
