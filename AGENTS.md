@@ -51,7 +51,8 @@ Sports prediction app focused on consistent profitability through value identifi
   (cross-sport comparison), Edges, Ratings, Calibration, Brief, Feeds. Shared primitives in
   `client/src/ui.tsx`, API types in `client/src/types.ts`.
   - Client dev/build: `npm run dev` / `npm run build` (Vite, outDir `client/build`).
-  - PWA: `client/public/manifest.json` (standalone, dark theme, 192/512 any + maskable icons) and `client/src/main.tsx` register `/sw.js`. A Vite plugin in `client/vite.config.mts` serves a pass-through worker in dev and emits a precached, versioned `sw.js` in the build. Navigations are network-first with an `/index.html` offline fallback; hashed assets are cache-first; `/api*` always goes to the network. iOS meta tags live in `client/index.html`.
+  - PWA: `client/public/manifest.json` (standalone, dark theme, 192/512 any + maskable icons) and `client/src/pwaUpdate.ts` register `/sw.js`. A Vite plugin in `client/vite.config.mts` serves a pass-through worker in dev and emits a precached, versioned `sw.js` in the build; the version hashes the content of all built and public shell files, so every new build changes `sw.js`. Navigations are network-first with an `/index.html` offline fallback; hashed assets are cache-first; `/api*` always goes to the network. iOS meta tags live in `client/index.html`.
+  - PWA updates: registration uses `updateViaCache: 'none'` and checks for a new worker on load, when the app becomes visible again, when it comes back online, and every 15 minutes. A new worker calls `skipWaiting()` on install; the app shows an "Update ready · Reload" button that posts `SKIP_WAITING` to a waiting worker and reloads on `controllerchange`.
   - `client/preview.sh` starts the API on 5000 then Vite on `$PORT`, proxying `/api-server` → 5000.
   - In dev the client calls `/api-server/...`; in production it calls same-origin paths served by
     Express, which serves `client/build`.

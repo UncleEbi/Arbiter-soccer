@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import type { JournalStats, PredictionRow, ValueOpportunity } from './types';
 import { money, pct, relativeKickoff } from './ui';
+import { applyUpdate, subscribeToUpdate } from './pwaUpdate';
 import ErrorBoundary from './ErrorBoundary';
 import Slate from './views/Slate';
 import Matrix from './views/Matrix';
@@ -47,6 +48,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [updateReady, setUpdateReady] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -74,6 +76,8 @@ export default function App() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => subscribeToUpdate(setUpdateReady), []);
 
   const refresh = () => {
     setLoading(true);
@@ -116,6 +120,15 @@ export default function App() {
             {journal ? money(journal.currentBankroll) : '—'}
           </span>
         </div>
+        {updateReady && (
+          <button
+            className="btn btn-sm btn-primary"
+            onClick={applyUpdate}
+            title="Load the new version of the app"
+          >
+            Update ready · Reload
+          </button>
+        )}
         <button className="btn btn-sm" onClick={refresh} disabled={loading}>
           {loading ? 'Syncing' : 'Refresh'}
         </button>

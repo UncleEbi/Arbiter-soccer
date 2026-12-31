@@ -643,6 +643,9 @@ async function runTests() {
       assert(iconSizes.includes('192x192') && iconSizes.includes('512x512'), 'PWA manifest needs 192 and 512 icons');
       const sw = await grab('/sw.js');
       assert(sw.body.includes("const CACHE = 'arbiter-shell-"), 'Service worker must version its cache');
+      assert(sw.body.includes("const VERSION = '"), 'Service worker must expose its build version');
+      assert(sw.body.includes("type === 'SKIP_WAITING'"), 'Service worker must accept a skip-waiting message to activate an update');
+      assert(sw.body.includes("url.pathname === '/sw.js'"), 'Service worker must leave its own script to the network');
       assert(sw.body.includes('/manifest.json') && sw.body.includes("addEventListener('fetch'"), 'Service worker must precache the shell and handle fetch');
       const shell = await grab('/');
       assert(shell.body.includes('rel="manifest"') && shell.body.includes('apple-mobile-web-app-capable'), 'App shell must link the manifest and iOS web-app tags');
