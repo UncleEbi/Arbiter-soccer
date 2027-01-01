@@ -1,3 +1,5 @@
+import { getOfflineState, readCache, setOfflineState, writeCache } from './offline';
+
 const DEV = import.meta.env.DEV;
 
 // Development proxies /api-server to the local Express server. In production the
@@ -56,7 +58,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>(path),
+  get: async <T>(path: string): Promise<T> => {
+    try {
+      const body = await request<T>(path);
+      writeCache(path, body);
+      if (getOfflineState().offline) setOfflineState({ offline: false, cachedAt: null });
+      return body;
+    } catch (e) {
+      // Network failure or server error: show the last saved copy when there is
+      // one. A 4xx reply is a real answer from the API, so it is not hidden.
+      const outage = !(e instanceof ApiError) || e.status >= 500;
+      const hit = outage ? readCache<T>(path) : null;
+      if (!hit) throw e;
+      setOfflineState({ offline: true, cachedAt: hit.savedAt });
+      return hit.body;
+    }
+  },
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }),
 };

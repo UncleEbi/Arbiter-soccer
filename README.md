@@ -11,6 +11,7 @@ The fixture shelf includes the Premier League, La Liga, **Serie A and Serie B (I
   - **🏀 Basketball (NBA)**: Possession-pace model ($Pace$) combined with offensive ($O_{rtg}$) and defensive ($D_{rtg}$) efficiency ratings per 100 possessions. Win probabilities and point spreads evaluated using continuous Gaussian margin distributions.
   - **🏒 Ice Hockey (NHL)**: 60-minute regulation Poisson model coupled with starting goaltender save percentages and sudden-death overtime & shootout tie-breaker transitions. Puck line (+1.5 / -1.5) and Over/Under totals.
   - **🎾 Tennis (ATP)**: Barnett-Clarke hierarchical Markov chain model calculating game, set, and match win distributions from court-specific (Hard, Clay, Grass) service-hold and break percentages.
+- **💾 Shared Durable State**: Journal, ratings, calibration and learning are saved to a hosted Postgres database (`DATABASE_URL`) so data survives deploys and is shared across serverless instances. An existing local `data/state.json` is imported automatically on first connect.
 - **📡 Live Feeds & Ingestion Pipeline**: Connectors for Football-Data.org (`X-Auth-Token`), API-Football / RapidAPI, TheSportsDB, and an automated high-fidelity simulated in-play stream advancing match clocks and live stats.
 - **📈 Dynamic Bayesian Ratings & Form Trends**: Self-learning Dixon-Coles attacking and defensive ratings with Bayesian MAP (Maximum A Posteriori) stochastic gradient parameter updates on every match result, tracking form trends (📈 Improving, 📉 Declining, ➡️ Stable) and historical progression.
 - **🎯 Statistical Calibration & Reliability Diagram**: Computes Brier Score, Brier Skill Score, Log-Loss, and Expected Calibration Error (ECE) across 10 probability deciles ($0-10\%, 10-20\%, \dots, 90-100\%$) to verify that model confidence aligns with empirical real-world frequency.
@@ -18,6 +19,22 @@ The fixture shelf includes the Premier League, La Liga, **Serie A and Serie B (I
 - **Interactive React UI**: Full-featured analytics dashboard running on port 5000 with real-time filtering by sport and country/region.
 
 ## Local Setup
+
+### 0. Shared Saved State (Recommended)
+
+Arbiter saves the bet journal, dynamic ratings, calibration records and learned corrections as one JSON document. In production this must live in a shared hosted database so it survives deploys and works across serverless instances.
+
+Use a Neon serverless Postgres database (free plan is enough):
+
+1. Create or link a Neon project from this folder:
+   ```bash
+   neon init
+   ```
+   The Neon CLI writes the project link to `.neon`, the branch policy to `neon.ts`, and the connection string to `.env.local`.
+2. Or set `DATABASE_URL=<connection string>` in `.env.local` yourself. Also set it in your hosting provider (for Vercel: Project Settings -> Environment Variables).
+3. Start the server with `npm start`. It loads `.env.local` when that file exists. The app creates the `arbiter_state` table on first use and imports an existing local `data/state.json` once.
+
+The connection string is a secret. Do not commit it. Without `DATABASE_URL` the server falls back to the local `data/state.json` file and logs a warning, which is fine for local development only.
 
 ### 1. Installation & Testing
 

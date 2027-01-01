@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { JournalStats, Match, PredictionRow, Sport } from '../types';
-import { api } from '../api';
+import { placeBet as saveBet } from '../pendingBets';
 import {
   Chip, FormStrip, ProbBar, SectionTitle, Stat, confidenceTone, money, pct,
 } from '../ui';
@@ -75,7 +75,7 @@ export default function Detail({
     }
     setBusy(true);
     try {
-      await api.post('/bets', {
+      const { queued } = await saveBet({
         fixtureId: row.fixtureId,
         match: `${row.homeTeam} vs ${row.awayTeam}`,
         market,
@@ -84,7 +84,11 @@ export default function Detail({
         odds,
         stake: numStake,
       });
-      onPlaced(`Recorded ${money(numStake)} on ${outcome} at ${odds.toFixed(2)}.`);
+      onPlaced(
+        queued
+          ? `Saved ${money(numStake)} on ${outcome} at ${odds.toFixed(2)} on this device. It will sync when the connection returns.`
+          : `Recorded ${money(numStake)} on ${outcome} at ${odds.toFixed(2)}.`,
+      );
       setStake('');
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not record the bet.');

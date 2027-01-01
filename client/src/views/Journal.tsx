@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Bet, JournalStats } from '../types';
 import { api } from '../api';
+import { getOfflineState, subscribeOffline } from '../offline';
+import { readQueue, type QueuedBet } from '../pendingBets';
 import { Chip, Empty, Loading, SectionTitle, Sparkline, Stat, money, pct } from '../ui';
 
 const STATUS_TONE = { won: 'high', lost: 'low', void: 'tag', pending: 'med' } as const;
@@ -13,6 +15,7 @@ export default function Journal({ onChanged }: { onChanged: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [queue, setQueue] = useState<QueuedBet[]>(readQueue);
 
   const load = () => {
     Promise.all([api.get<JournalStats>('/journal/stats'), api.get<{ bets: Bet[] }>('/bets')])
@@ -27,12 +30,52 @@ export default function Journal({ onChanged }: { onChanged: () => void }) {
 
   useEffect(load, []);
 
+  // Keep the list of unsent bets fresh, and reload once a sync sends them so
+  // they move from "pending sync" into the saved journal.
+  const prevPending = useRef(getOfflineState().pending);
+  useEffect(
+    () =>
+      subscribeOffline((state) => {
+        setQueue(readQueue());
+        // The queue only reaches zero after a sync reached the server, so reload
+        // even if the offline flag is still set from the last failed read.
+        if (prevPending.current > 0 && state.pending === 0) load();
+        prevPending.current = state.pending;
+      }),
+    [],
+  );
+
   const visible = useMemo(() => {
     const sorted = [...bets].sort((a, b) => +new Date(b.placedAt) - +new Date(a.placedAt));
     if (filter === 'pending') return sorted.filter((b) => b.status === 'pending');
     if (filter === 'settled') return sorted.filter((b) => b.status !== 'pending');
     return sorted;
   }, [bets, filter]);
+
+  // Bets saved on this device show first, marked "pending sync" instead of a
+  // settled status. They count as pending, so the settled filter hides them.
+  const queued = useMemo<Bet[]>(() => {
+    if (filter === 'settled') return [];
+    return queue.map((q) => ({
+      id: q.localId,
+      fixtureId: q.payload.fixtureId,
+      match: q.payload.match,
+      market: q.payload.market,
+      outcome: q.payload.outcome,
+      modelProb: q.payload.modelProb,
+      odds: q.payload.odds,
+      impliedProb: 100 / q.payload.odds,
+      edgePercent: q.payload.modelProb - 100 / q.payload.odds,
+      expectedValue: 0,
+      stake: q.payload.stake,
+      stakePercent: 0,
+      status: 'pending',
+      pnl: 0,
+      placedAt: new Date(q.queuedAt).toISOString(),
+    }));
+  }, [queue, filter]);
+  const queuedIds = useMemo(() => new Set(queued.map((b) => b.id)), [queued]);
+  const rows = useMemo(() => [...queued, ...visible], [queued, visible]);
 
   const settle = async (bet: Bet, status: 'won' | 'lost' | 'void') => {
     setBusy(bet.id);
@@ -107,8 +150,8 @@ export default function Journal({ onChanged }: { onChanged: () => void }) {
         )}
       </div>
 
-      <SectionTitle right={<span className="tiny faint">{visible.length} shown</span>}>Bets</SectionTitle>
-      {visible.length === 0 ? (
+      <SectionTitle right={<span className="tiny faint">{rows.length} shown</span>}>Bets</SectionTitle>
+      {rows.length === 0 ? (
         <Empty>No bets recorded yet. Use the Slate or Edges tab to record one.</Empty>
       ) : (
         <div className="card" style={{ padding: 0 }}>
@@ -127,7 +170,9 @@ export default function Journal({ onChanged }: { onChanged: () => void }) {
                 </tr>
               </thead>
               <tbody>
-                {visible.map((b) => (
+                {rows.map((b) => {
+                  const isQueued = queuedIds.has(b.id);
+                  return (
                   <tr key={b.id}>
                     <td>
                       <div style={{ fontWeight: 600 }}>{b.match}</div>
@@ -141,15 +186,21 @@ export default function Journal({ onChanged }: { onChanged: () => void }) {
                     <td className="num-cell">{money(b.stake)}</td>
                     <td className="num-cell muted">{b.edgePercent > 0 ? '+' : ''}{b.edgePercent.toFixed(1)}%</td>
                     <td>
-                      <Chip tone={STATUS_TONE[b.status]}>
-                        {b.status}{b.actualScore ? ` · ${b.actualScore}` : ''}
-                      </Chip>
+                      {isQueued ? (
+                        <Chip tone="med">pending sync</Chip>
+                      ) : (
+                        <Chip tone={STATUS_TONE[b.status]}>
+                          {b.status}{b.actualScore ? ` · ${b.actualScore}` : ''}
+                        </Chip>
+                      )}
                     </td>
                     <td className="num-cell" style={{ color: b.pnl > 0 ? 'var(--model)' : b.pnl < 0 ? 'var(--danger)' : undefined }}>
                       {b.status === 'pending' ? '—' : money(b.pnl)}
                     </td>
                     <td>
-                      {b.status === 'pending' && (
+                      {isQueued ? (
+                        <span className="tiny faint">Waiting for connection</span>
+                      ) : b.status === 'pending' && (
                         <span className="inline-form">
                           <button className="btn btn-sm" disabled={busy === b.id} onClick={() => settle(b, 'won')}>Won</button>
                           <button className="btn btn-sm" disabled={busy === b.id} onClick={() => settle(b, 'lost')}>Lost</button>
@@ -158,7 +209,8 @@ export default function Journal({ onChanged }: { onChanged: () => void }) {
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

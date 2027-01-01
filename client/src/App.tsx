@@ -3,6 +3,8 @@ import { api } from './api';
 import type { JournalStats, PredictionRow, ValueOpportunity } from './types';
 import { money, pct, relativeKickoff } from './ui';
 import { applyUpdate, subscribeToUpdate } from './pwaUpdate';
+import { getOfflineState, setOfflineState, subscribeOffline, type OfflineState } from './offline';
+import { flushPendingBets, readQueue } from './pendingBets';
 import ErrorBoundary from './ErrorBoundary';
 import Slate from './views/Slate';
 import Matrix from './views/Matrix';
@@ -49,6 +51,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
+  const [net, setNet] = useState<OfflineState>(getOfflineState());
 
   const load = useCallback(async () => {
     try {
@@ -79,9 +82,25 @@ export default function App() {
 
   useEffect(() => subscribeToUpdate(setUpdateReady), []);
 
+  useEffect(() => subscribeOffline(setNet), []);
+
+  // Send any bets saved while offline, on load and when the connection returns.
+  useEffect(() => {
+    setOfflineState({ pending: readQueue().length });
+    const sync = () => {
+      flushPendingBets().then(({ sent }) => {
+        if (sent > 0) load();
+      });
+    };
+    window.addEventListener('online', sync);
+    sync();
+    return () => window.removeEventListener('online', sync);
+  }, [load]);
+
   const refresh = () => {
     setLoading(true);
-    load();
+    // A pending bet may go out on this refresh, so reload the data after it.
+    flushPendingBets().finally(load);
   };
 
   const topEdges = useMemo(() => {
@@ -109,11 +128,18 @@ export default function App() {
         </div>
         <span className="topbar-spacer" />
         <span className="small muted" style={{ display: 'flex', alignItems: 'center' }}>
-          <span className={`live-dot ${error ? 'off' : ''}`} />
-          {error
-            ? 'API offline'
-            : `${upcoming} fixtures · ${edges.length} with edge${updatedAt ? ` · updated ${new Date(updatedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : ''}`}
+          <span className={`live-dot ${error || net.offline ? 'off' : ''}`} />
+          {net.offline
+            ? 'Offline · saved data'
+            : error
+              ? 'API offline'
+              : `${upcoming} fixtures · ${edges.length} with edge${updatedAt ? ` · updated ${new Date(updatedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : ''}`}
         </span>
+        {net.pending > 0 && (
+          <span className="chip chip-med" title="Bets saved on this device and not sent yet">
+            {net.pending} bet{net.pending === 1 ? '' : 's'} pending sync
+          </span>
+        )}
         <div className="bankroll-chip">
           <span className="label">Bankroll</span>
           <span className="num" style={{ fontWeight: 600 }}>
@@ -151,9 +177,21 @@ export default function App() {
 
         <main className="main">
           <ErrorBoundary resetKey={view}>
+          {net.offline && (
+            <div className="notice" style={{ marginBottom: 16 }}>
+              You are offline. This is the last saved data{net.cachedAt ? ` from ${new Date(net.cachedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}.
+              New bets are saved on this device and sent when the connection returns.
+            </div>
+          )}
+          {net.notice && (
+            <div className="notice err" style={{ marginBottom: 16 }}>
+              {net.notice}{' '}
+              <button className="btn btn-ghost btn-sm" onClick={() => setOfflineState({ notice: null })}>dismiss</button>
+            </div>
+          )}
           {error && (
             <div className="notice err" style={{ marginBottom: 16 }}>
-              {error} The dashboard reads live predictions from the local API — start the server and refresh.
+              {error} The dashboard reads live predictions from the API — start the server and refresh, or reconnect to see the last saved data.
             </div>
           )}
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { JournalStats, PredictionRow, ValueOpportunity } from '../types';
-import { api } from '../api';
+import { placeBet } from '../pendingBets';
 import { Chip, Empty, Loading, SectionTitle, Stat, confidenceTone, money, pct } from '../ui';
 
 export default function Edges({
@@ -40,11 +40,15 @@ export default function Edges({
     setBusy(`${fixtureId}-${outcome}`);
     setMsg(null);
     try {
-      await api.post('/bets', {
+      const { queued } = await placeBet({
         fixtureId, match, market, outcome, modelProb: prob, odds, stake,
       });
-      setMsg(`Recorded ${money(stake)} on ${outcome} at ${odds.toFixed(2)}.`);
-      onChanged();
+      if (queued) {
+        setMsg(`Saved ${money(stake)} on ${outcome} at ${odds.toFixed(2)} on this device. It will sync when the connection returns.`);
+      } else {
+        setMsg(`Recorded ${money(stake)} on ${outcome} at ${odds.toFixed(2)}.`);
+        onChanged();
+      }
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Could not record the bet.');
     } finally {

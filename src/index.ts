@@ -37,7 +37,7 @@ import {
 import { LiveFeedManager, FeedStatus } from './liveIngestion';
 import { resolveBet } from './settlement';
 import { devigThreeWay, validateThreeWayOdds } from './market';
-import { Persistence, isPersistenceDisabled } from './persistence';
+import { createPersistence, StateFile, isPersistenceDisabled } from './persistence';
 import { adaptiveLearningEngine } from './adaptiveLearning';
 
 const app = express();
@@ -51,30 +51,49 @@ app.use(express.json());
 // In-memory bankroll journal instance
 const journal = new BankrollJournal(1000);
 
-// Durable state. Restore before serving so a restart keeps the track record.
-// Disabled when the module is imported (as the test suite does) so tests never
-// inherit state from a previous run and stay deterministic.
-const persistence = new Persistence(
-  Persistence.defaultPath(),
-  require.main === module && !isPersistenceDisabled(),
+// Durable shared state. Enabled for the long-running server and on Vercel.
+// Tests import the app, so persistence stays off unless they opt in.
+const persistence = createPersistence(
+  (require.main === module || process.env.VERCEL === '1') && !isPersistenceDisabled(),
 );
-const restored = persistence.load();
-if (restored) {
-  if (restored.journal) journal.restore(restored.journal);
-  if (restored.ratings) dynamicRatingEngine.restore(restored.ratings);
-  if (restored.calibration) calibrationTracker.restore(restored.calibration);
-  if (restored.learning) adaptiveLearningEngine.restore(restored.learning);
+
+function restoreState(state: StateFile): void {
+  if (state.journal) journal.restore(state.journal);
+  if (state.ratings) dynamicRatingEngine.restore(state.ratings);
+  if (state.calibration) calibrationTracker.restore(state.calibration);
+  if (state.learning) adaptiveLearningEngine.restore(state.learning);
 }
 
-/** Persist the mutable stores. Coalesced, so bursts cost one write. */
-function persistState(): void {
-  persistence.save({
+/** Persist the mutable stores and wait for the shared store to accept them. */
+async function persistState(): Promise<void> {
+  await persistence.save({
     journal: journal.snapshot(),
     ratings: dynamicRatingEngine.snapshot(),
     calibration: calibrationTracker.snapshot(),
     learning: adaptiveLearningEngine.snapshot(),
   });
 }
+
+// Each stateful request reloads the latest document before it runs. A serverless
+// instance may handle a request long after another instance changed the journal,
+// ratings or calibration, so in-memory copies alone are not trusted.
+const STATE_PREFIXES = ['/health', '/matches', '/bets', '/journal', '/backtest', '/api', '/ratings', '/calibration', '/learning', '/digest', '/export'];
+function requestUsesState(reqPath: string): boolean {
+  return STATE_PREFIXES.some((prefix) => reqPath === prefix || reqPath.startsWith(`${prefix}/`));
+}
+app.use((req, res, next) => {
+  if (!persistence.enabled || !requestUsesState(req.path)) return next();
+  persistence
+    .load()
+    .then((state) => {
+      if (state) restoreState(state);
+      next();
+    })
+    .catch((err) => {
+      console.error('[persist] shared state store unavailable:', err instanceof Error ? err.message : err);
+      res.status(503).json({ error: 'Saved state is unavailable. Try again shortly.' });
+    });
+});
 
 export type { TeamLineupInfo, MatchStatsInfo, MatchData } from './fixtures';
 export { DEFAULT_SHELF_FIXTURES } from './fixtures';
@@ -280,6 +299,7 @@ app.get('/health', (_req: Request, res: Response) => {
     fixtures: matches.size,
     fixturesFetchedAt: liveState.fetchedAt,
     liveError: liveState.error,
+    storage: persistence.describe(),
   });
 });
 
@@ -602,8 +622,6 @@ app.post('/matches/:fixtureId/result', async (req: Request, res: Response) => {
     settledBets.push(settled);
     settlementNotes.push({ id: b.id, outcome: b.outcome, market: b.market, status });
   }
-  if (pendingBets.length > 0) persistState();
-
   const prediction = computeMatchPrediction(match);
   const rawPrediction = computeMatchPrediction(match, { applyLearning: false });
 
@@ -637,7 +655,7 @@ app.post('/matches/:fixtureId/result', async (req: Request, res: Response) => {
   }
 
   // Always persist: ratings, calibration and learned corrections changed.
-  persistState();
+  await persistState();
 
   res.json({
     fixtureId: match.fixtureId,
@@ -663,21 +681,21 @@ app.get('/bets', (req: Request, res: Response) => {
   res.json({ count: bets.length, bets });
 });
 
-app.post('/bets', (req: Request, res: Response) => {
+app.post('/bets', async (req: Request, res: Response) => {
   try {
     const { fixtureId, match, market, outcome, modelProb, odds, stake } = req.body;
     const bet = journal.placeBet({ fixtureId, match, market, outcome, modelProb, odds, stake });
-    persistState();
+    await persistState();
     res.json({ success: true, bet, currentBankroll: journal.getBankroll() });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
   }
 });
 
-app.post('/bets/:id/settle', (req: Request, res: Response) => {
+app.post('/bets/:id/settle', async (req: Request, res: Response) => {
   try {
     const bet = journal.settleBet(req.params.id as string, req.body.status, req.body.actualScore);
-    persistState();
+    await persistState();
     res.json({ success: true, bet, currentBankroll: journal.getBankroll() });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
@@ -755,9 +773,10 @@ app.get('/calibration/records', (req: Request, res: Response) => {
   res.json({ records: calibrationTracker.getRecentRecords(limit) });
 });
 
-app.post('/calibration/record', (req: Request, res: Response) => {
+app.post('/calibration/record', async (req: Request, res: Response) => {
   try {
     const rec = calibrationTracker.recordPrediction(req.body);
+    await persistState();
     res.json({ success: true, record: rec });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
@@ -850,28 +869,37 @@ if (fs.existsSync(clientBuildPath)) {
 let server: import('http').Server | null = null;
 let shelfTimer: NodeJS.Timeout | null = null;
 if (require.main === module) {
-  server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Sports Prediction & Analytics API running on port ${PORT}`);
-  });
-
-  // Refresh predictions in the background even when nobody has the app open:
-  // roll the schedule forward and advance the feed. unref() keeps the timer
-  // from holding a short-lived process (tests) alive.
-  shelfTimer = setInterval(() => {
-    if (LIVE_ENABLED) {
-      // Real fixtures: refetch on schedule so the slate and prices move even
-      // when nobody has the page open.
-      ensureLiveFixtures(true).catch((err) =>
-        console.error('[live] background refresh failed:', err instanceof Error ? err.message : err),
-      );
-      return;
+  void (async () => {
+    try {
+      const restored = await persistence.load();
+      if (restored) restoreState(restored);
+    } catch (err) {
+      console.error('[persist] initial state load failed:', err instanceof Error ? err.message : err);
     }
-    const { moved } = refreshShelf();
-    feedManager.sync()
-      .then(() => { if (moved > 0) persistState(); })
-      .catch((err) => console.error('[shelf] background refresh failed:', err instanceof Error ? err.message : err));
-  }, 60_000);
-  shelfTimer.unref();
+
+    server = app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Sports Prediction & Analytics API running on port ${PORT}`);
+    });
+
+    // Refresh predictions in the background even when nobody has the app open:
+    // roll the schedule forward and advance the feed. unref() keeps the timer
+    // from holding a short-lived process (tests) alive.
+    shelfTimer = setInterval(() => {
+      if (LIVE_ENABLED) {
+        // Real fixtures: refetch on schedule so the slate and prices move even
+        // when nobody has the page open.
+        ensureLiveFixtures(true).catch((err) =>
+          console.error('[live] background refresh failed:', err instanceof Error ? err.message : err),
+        );
+        return;
+      }
+      const { moved } = refreshShelf();
+      feedManager.sync()
+        .then(() => (moved > 0 ? persistState() : undefined))
+        .catch((err) => console.error('[shelf] background refresh failed:', err instanceof Error ? err.message : err));
+    }, 60_000);
+    shelfTimer.unref();
+  })();
 }
 
 export { app, server, shelfTimer, matches, journal, feedManager, dynamicRatingEngine, calibrationTracker, ensureLiveFixtures, liveState, adaptiveLearningEngine };

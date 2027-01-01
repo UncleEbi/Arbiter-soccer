@@ -3,6 +3,7 @@
 import assert from 'assert';
 import http from 'http';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import {
   poissonPMF,
@@ -31,6 +32,7 @@ import { AdaptiveLearningEngine } from './adaptiveLearning';
 import { app } from './index';
 import { nextKickoff, reanchorShelfFixtures, buildShelfFixtures } from './fixtures';
 import { americanToDecimal, parseEspnEvent, extractFixtures, monthsInHorizon } from './realFixtures';
+import { Persistence, StateBackend, StateFile } from './persistence';
 
 async function runTests() {
   console.log('=== Starting Arbiter Soccer Verification Suite ===\n');
@@ -317,6 +319,57 @@ async function runTests() {
       `Over 1.5 ${byKey.over15.rawHitRate}% → ${byKey.over15.correctedHitRate}% (Brier ${byKey.over15.rawBrier} → ${byKey.over15.correctedBrier}), ` +
       `BTTS ${byKey.btts.rawHitRate}% → ${byKey.btts.correctedHitRate}% (Brier ${byKey.btts.rawBrier} → ${byKey.btts.correctedBrier})`,
     );
+  }
+
+  // Test 10e: Shared persistence (import legacy file, reload, disabled mode)
+  console.log('Test 10e: Verifying shared persistence and legacy import...');
+  {
+    class MemoryBackend implements StateBackend {
+      public readonly name = 'memory';
+      public readonly shared = true;
+      public saved: StateFile[] = [];
+      private current: StateFile | null = null;
+      public async load(): Promise<StateFile | null> {
+        return this.current;
+      }
+      public async save(state: StateFile): Promise<void> {
+        this.current = state;
+        this.saved.push(state);
+      }
+    }
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arbiter-state-'));
+    const legacyPath = path.join(dir, 'state.json');
+    const legacy: StateFile = {
+      version: 1,
+      savedAt: new Date().toISOString(),
+      journal: { initialBankroll: 1000, currentBankroll: 1234, nextId: 2, bets: [] },
+      ratings: [],
+      calibration: [],
+    };
+    fs.writeFileSync(legacyPath, JSON.stringify(legacy));
+    try {
+      const backend = new MemoryBackend();
+      const shared = new Persistence(backend, true, legacyPath);
+      const imported = await shared.load();
+      assert(imported && (imported.journal as { currentBankroll: number }).currentBankroll === 1234, 'Empty shared store must import the legacy local file once');
+      assert(backend.saved.length === 1, 'Legacy import must be written to the shared store');
+
+      await shared.save({ journal: { initialBankroll: 1000, currentBankroll: 1500, nextId: 3, bets: [] }, ratings: [] });
+      const nextProcess = new Persistence(backend, true, legacyPath);
+      const loaded = await nextProcess.load();
+      assert(loaded && (loaded.journal as { currentBankroll: number }).currentBankroll === 1500, 'A fresh instance must load the saved shared state');
+      assert(loaded && loaded.version === 1 && typeof loaded.savedAt === 'string', 'Shared state must keep the version and save time');
+
+      const disabled = new Persistence(backend, false);
+      assert((await disabled.load()) === null, 'Disabled persistence must not load');
+      const savesBeforeDisabled = backend.saved.length;
+      await disabled.save({ journal: {} });
+      assert(backend.saved.length === savesBeforeDisabled, 'Disabled persistence must not write');
+      console.log('  ✓ Shared store: legacy file imports once, fresh instance reads latest state, disabled mode is inert');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 
   // Test 8: End-to-End HTTP Endpoints

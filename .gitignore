@@ -12,3 +12,4 @@ data/
 client/build
 .freecode/
 .freecode-source-ready
+.neon
